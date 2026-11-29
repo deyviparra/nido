@@ -1,3 +1,5 @@
+import { withHousehold } from "../adapters/store.js";
+import { householdFromSession } from "../adapters/policy-bridge.js";
 import { defineTool } from "eve/tools";
 import { z } from "zod";
 import { readDb } from "../adapters/store.js";
@@ -13,6 +15,7 @@ export default defineTool({
     recentLimit: z.number().int().min(1).max(30).optional().describe("Cantidad de gastos recientes a incluir (default 8)."),
   }),
   async execute({ recentLimit }, ctx) {
+    return withHousehold(householdFromSession(ctx.session), async () => {
     const caller = resolveCallerFromSession(ctx.session);
     const db = readDb();
     const split = computeSplitSnapshot(db.mandate, db.expenses);
@@ -64,6 +67,7 @@ export default defineTool({
       ),
       recentExpenses: db.expenses.slice(0, limit),
       recentAudit: db.auditLog.slice(0, 8),
+    });
     });
   },
 });

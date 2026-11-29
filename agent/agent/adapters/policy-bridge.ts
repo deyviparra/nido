@@ -8,7 +8,8 @@ import {
   filterVaultsForChannel,
 } from "../domain/privacy.js";
 import { auditPreviewDebits } from "../domain/shadow.js";
-import { appendAudit, readDb } from "./store.js";
+import { appendAudit, readDb, withHousehold } from "./store.js";
+import { hasRemoteStore, kvGet, kvSet, normalizeHouseholdId } from "./kv.js";
 import { observeBeloStatus, registerPreview } from "./household.js";
 
 /**
@@ -26,19 +27,42 @@ const PERSONAL_READ_TOOLS = new Set([
   "belo_get_deposit_addresses",
 ]);
 
-// Mapeos efímeros por callId (la policy corre antes de la llamada; toModelOutput después).
-const callCallerMap = new Map<string, CallerContext>();
-const callExpenseMap = new Map<string, string>();
+/**
+ * Contexto de cada llamada a belo: la policy corre antes de la llamada y `toModelOutput` después.
+ * En local alcanza con memoria; en la demo publicada se guarda también en Postgres, porque las dos
+ * partes pueden correr en instancias distintas.
+ */
+export interface CallContext {
+  caller: CallerContext;
+  householdId?: string;
+  expenseId?: string;
+}
+const callMap = new Map<string, CallContext>();
+const LOCAL_DEV: CallerContext = { memberId: "local-dev", channel: "group" };
 
 export function getCallerForCallId(callId: string): CallerContext {
-  return callCallerMap.get(callId) ?? { memberId: "local-dev", channel: "group" };
+  return callMap.get(callId)?.caller ?? LOCAL_DEV;
+}
+
+export async function recallCall(callId: string): Promise<CallContext> {
+  const local = callMap.get(callId);
+  if (local) return local;
+  const stored = hasRemoteStore ? await kvGet<CallContext>(`call:${callId}`) : null;
+  return stored ?? { caller: LOCAL_DEV };
+}
+
+/** Hogar del visitante (demo publicada): viene del canal autenticado, nunca del texto del chat. */
+export function householdFromSession(session: unknown): string | undefined {
+  const s = session as { auth?: { current?: { attributes?: Record<string, unknown> } | null } } | undefined;
+  return normalizeHouseholdId(s?.auth?.current?.attributes?.household);
 }
 
 export function resolveCallerFromSession(session: {
   auth?: { current?: { principalId?: string; attributes?: Record<string, unknown> } | null };
 }): CallerContext {
   const current = session?.auth?.current;
-  const pid = current?.principalId?.toLowerCase();
+  // En la demo publicada el principal es "<integrante>@<hogar>": el integrante va en `member`.
+  const pid = String(current?.attributes?.member ?? current?.principalId ?? "").toLowerCase();
   const rawChannel = String(current?.attributes?.channel ?? "group").toLowerCase();
   const channel: ChannelScope = rawChannel === "private" ? "private" : "group";
 
@@ -98,8 +122,26 @@ function deny(
  */
 export function createBeloApprovalPolicy(accountId: MemberId): ApprovalPolicy {
   return ({ callId, session, toolName, toolInput }) => {
-    const caller = resolveCallerFromSession(session);
-    callCallerMap.set(callId, caller);
+    const call: CallContext = { caller: resolveCallerFromSession(session), householdId: householdFromSession(session) };
+    callMap.set(callId, call);
+    const run = () => evaluateBeloCall(accountId, call, toolName, toolInput);
+    if (!hasRemoteStore) return run();
+    return (async () => {
+      const result = await withHousehold(call.householdId, run);
+      await kvSet(`call:${callId}`, call);
+      return result;
+    })();
+  };
+}
+
+function evaluateBeloCall(
+  accountId: MemberId,
+  call: CallContext,
+  toolName: string,
+  toolInput: unknown,
+): ReturnType<typeof deny> | "not-applicable" {
+  {
+    const caller = call.caller;
     const bare = bareToolName(toolName);
     const db = readDb();
 
@@ -177,7 +219,7 @@ export function createBeloApprovalPolicy(accountId: MemberId): ApprovalPolicy {
         return { type: "denied", reason: `${decision.reason} Esperá su OK antes de cotizar.` };
       }
 
-      callExpenseMap.set(callId, expense.id);
+      call.expenseId = expense.id;
       return "not-applicable";
     }
 
@@ -252,6 +294,7 @@ export function filterBeloToolOutput(params: {
   output: unknown;
   caller: CallerContext;
   callId?: string;
+  expenseId?: string;
 }): unknown {
   const { accountId, toolName, output, caller, callId } = params;
   const bare = bareToolName(toolName);
@@ -270,8 +313,7 @@ export function filterBeloToolOutput(params: {
   const obj = asObject(output);
 
   if (isPreviewTool(bare)) {
-    const expenseId = callId ? callExpenseMap.get(callId) : undefined;
-    if (callId) callExpenseMap.delete(callId);
+    const expenseId = params.expenseId ?? (callId ? callMap.get(callId)?.expenseId : undefined);
     const o = obj ? unwrapTx(obj) : null;
     const txId = o && typeof o.id === "string" ? o.id : undefined;
     if (!o || !txId) {

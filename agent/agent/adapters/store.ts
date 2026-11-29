@@ -1,6 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
+import { AsyncLocalStorage } from "node:async_hooks";
+import { hasRemoteStore, kvGet, kvSet } from "./kv.js";
 import type { AuditEntry, NidoDatabase, PreviewRecord } from "../domain/types.js";
 import { createInitialDatabase, createRealisticSeedExpenses, cycleStartFor, demoRealRecipient, type MonthPhase } from "../domain/seed.js";
 
@@ -9,7 +11,52 @@ const DB_FILE = path.join(DATA_DIR, "nido-db.json");
 
 let cachedDb: NidoDatabase | null = null;
 
+/**
+ * Hogar activo de la petición en curso (demo publicada: un hogar por visitante, guardado en Postgres).
+ * Sin scope (desarrollo local y evals) se usa el archivo `data/nido-db.json` como siempre.
+ */
+interface HouseholdScope {
+  householdId: string;
+  db: NidoDatabase;
+  dirty: boolean;
+}
+const scopeStorage = new AsyncLocalStorage<HouseholdScope>();
+
+function isCurrentDb(parsed: NidoDatabase | null | undefined): parsed is NidoDatabase {
+  // DB de una versión anterior (sin ciclo ni firmas): se regenera desde el seed.
+  return Boolean(parsed?.mandate?.cycleStartedAt && parsed.mandate.signatures && "draft" in parsed);
+}
+
+export function currentHouseholdId(): string | undefined {
+  return scopeStorage.getStore()?.householdId;
+}
+
+/**
+ * Corre `fn` con el hogar `householdId` cargado. Al terminar guarda los cambios.
+ * Sin base remota (o sin id) no hace nada especial: Nido usa el archivo local.
+ */
+export async function withHousehold<T>(householdId: string | undefined, fn: () => T | Promise<T>): Promise<T> {
+  const existing = scopeStorage.getStore();
+  if (!hasRemoteStore || !householdId || existing?.householdId === householdId) return await fn();
+  const stored = await kvGet<NidoDatabase>(`household:${householdId}`);
+  const scope: HouseholdScope = isCurrentDb(stored)
+    ? { householdId, db: stored, dirty: false }
+    : { householdId, db: createInitialDatabase(), dirty: true };
+  try {
+    return await scopeStorage.run(scope, fn);
+  } finally {
+    if (scope.dirty) await kvSet(`household:${householdId}`, scope.db);
+  }
+}
+
 function persist(db: NidoDatabase): void {
+  const scope = scopeStorage.getStore();
+  if (scope) {
+    scope.db = db;
+    scope.dirty = true;
+    return;
+  }
+  if (hasRemoteStore) return; // Demo publicada: sin hogar no se escribe a disco (en Vercel es de solo lectura)
   fs.mkdirSync(DATA_DIR, { recursive: true });
   const tmp = `${DB_FILE}.tmp`;
   fs.writeFileSync(tmp, JSON.stringify(db, null, 2), "utf8");
@@ -17,12 +64,14 @@ function persist(db: NidoDatabase): void {
 }
 
 export function readDb(): NidoDatabase {
+  const scope = scopeStorage.getStore();
+  if (scope) return scope.db;
+  if (hasRemoteStore) console.warn("[nido] readDb() fuera de un hogar: se usa un hogar en memoria", new Error().stack?.split(/\r?\n/)[2]?.trim());
   if (cachedDb) return cachedDb;
   try {
-    if (fs.existsSync(DB_FILE)) {
+    if (!hasRemoteStore && fs.existsSync(DB_FILE)) {
       const parsed = JSON.parse(fs.readFileSync(DB_FILE, "utf8")) as NidoDatabase;
-      // DB de una versión anterior (sin ciclo ni firmas): se regenera desde el seed.
-      if (parsed?.mandate?.cycleStartedAt && parsed.mandate.signatures && "draft" in parsed) {
+      if (isCurrentDb(parsed)) {
         cachedDb = parsed;
         return cachedDb;
       }
@@ -62,9 +111,9 @@ export function resetDb(phase: MonthPhase = "end", options: { full?: boolean } =
     }
     fresh.auditLog[0].detail = `Datos de demo recargados (escenario ${phase}). El acuerdo firmado se conserva.`;
   }
-  cachedDb = fresh;
-  persist(cachedDb);
-  return cachedDb;
+  if (!scopeStorage.getStore()) cachedDb = fresh;
+  persist(fresh);
+  return fresh;
 }
 
 /** Solo para tests: descarta el cache en memoria. */

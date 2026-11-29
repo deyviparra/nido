@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useEveAgent } from "eve/react";
+import { householdHeader } from "../household";
 import ReactMarkdown from "react-markdown";
 import { CheckCircle2, Loader2, Send, Sliders, Sparkles, Wand2 } from "lucide-react";
 import { DraftCard } from "./DraftCard";
@@ -34,7 +35,7 @@ function OnboardingChat({ state, onRefresh }: { state: DashboardState; onRefresh
   const [draft, setDraft] = useState("");
   const endRef = useRef<HTMLDivElement>(null);
   const agent = useEveAgent({
-    headers: () => ({ "X-Nido-User": "deyvi", "X-Nido-Channel": "group" }),
+    headers: () => ({ "X-Nido-User": "deyvi", "X-Nido-Channel": "group", ...householdHeader() }),
     onFinish: () => onRefresh(),
   });
   const isBusy = agent.status === "busy" || agent.status === "resuming";

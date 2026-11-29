@@ -13,8 +13,14 @@ export function beloModeFor(member: "deyvi" | "daniela"): BeloAccountMode {
   return member === "deyvi" && isRealBelo() ? "real" : "demo";
 }
 
-/** Base HTTP del simulador (sin /mcp), usada para sincronizar estados de transacciones simuladas. */
-export function mockBeloBaseUrl(): string {
-  const mcp = process.env.BELO_PARTNER_MCP_URL ?? "http://localhost:3101/mcp";
-  return mcp.replace(/\/mcp\/?$/, "");
+/**
+ * MCP del simulador de belo. Corre dentro del agente (canal `mock-belo`):
+ * en local en :2000 y en Vercel en el dominio de producción del proyecto.
+ */
+export function mockBeloMcpUrl(): string {
+  const explicit = process.env.BELO_PARTNER_MCP_URL?.trim();
+  if (explicit) return explicit;
+  const vercelHost = process.env.VERCEL_PROJECT_PRODUCTION_URL?.trim();
+  if (vercelHost) return `https://${vercelHost}/eve/v1/mock-belo/mcp`;
+  return `http://localhost:${process.env.PORT ?? 2000}/eve/v1/mock-belo/mcp`;
 }

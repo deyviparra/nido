@@ -1,3 +1,5 @@
+import { withHousehold } from "../adapters/store.js";
+import { householdFromSession } from "../adapters/policy-bridge.js";
 import { defineTool } from "eve/tools";
 import { z } from "zod";
 import { readDb } from "../adapters/store.js";
@@ -19,6 +21,7 @@ export default defineTool({
     detail: z.string().optional(),
   }),
   async execute({ expenseId, markUnknown, detail }, ctx) {
+    return withHousehold(householdFromSession(ctx.session), async () => {
     const caller = resolveCallerFromSession(ctx.session);
     if (markUnknown) {
       const r = markExpenseUnknown(expenseId, detail ?? "belo no respondió con claridad", caller.channel);
@@ -41,5 +44,6 @@ export default defineTool({
             : `Estado actual: ${expense.state}.`,
       updatedSplit: computeSplitSnapshot(db.mandate, db.expenses),
     };
+    });
   },
 });

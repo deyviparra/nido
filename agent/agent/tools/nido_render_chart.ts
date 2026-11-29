@@ -1,3 +1,5 @@
+import { withHousehold } from "../adapters/store.js";
+import { householdFromSession } from "../adapters/policy-bridge.js";
 import { defineTool } from "eve/tools";
 import { z } from "zod";
 import { readDb } from "../adapters/store.js";
@@ -30,7 +32,8 @@ export default defineTool({
       .optional()
       .describe("Datos manuales solo cuando preset='custom'."),
   }),
-  async execute({ preset, chartType, title, subtitle, unit, customData }) {
+  async execute({ preset, chartType, title, subtitle, unit, customData }, ctx) {
+    return withHousehold(householdFromSession(ctx.session), async () => {
     const db = readDb();
     const since = Date.parse(db.mandate.cycleStartedAt);
     const confirmed = db.expenses.filter(
@@ -69,5 +72,6 @@ export default defineTool({
       total,
       data,
     };
+    });
   },
 });

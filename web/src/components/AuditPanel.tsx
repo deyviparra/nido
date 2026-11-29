@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { householdHeader } from "../household";
 import { ShieldCheck, ShieldAlert, Clock, CheckCircle2, Smartphone } from "lucide-react";
 import { nidoApi } from "../api";
 import { otherMember, type DashboardState, type MemberId } from "../types";
@@ -31,7 +32,7 @@ export function AuditPanel({ state, onUpdated, onAskNido }: Props) {
     let active = true;
     const poll = async () => {
       try {
-        const res = await fetch("/mock-belo/api/pending");
+        const res = await fetch("/eve/v1/mock-belo/api/pending", { headers: householdHeader() });
         if (res.ok && active) {
           const json = (await res.json()) as { pending?: MockPendingTx[] };
           setMockPending(json.pending ?? []);
@@ -41,7 +42,7 @@ export function AuditPanel({ state, onUpdated, onAskNido }: Props) {
       }
     };
     void poll();
-    const id = setInterval(() => void poll(), 2500);
+    const id = setInterval(() => void poll(), 3000);
     return () => {
       active = false;
       clearInterval(id);
@@ -75,9 +76,9 @@ export function AuditPanel({ state, onUpdated, onAskNido }: Props) {
     setBusyId(tx.id);
     setError(null);
     try {
-      const res = await fetch(`/mock-belo/api/decide/${tx.id}`, {
+      const res = await fetch(`/eve/v1/mock-belo/api/decide/${encodeURIComponent(tx.id)}`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...householdHeader() },
         body: JSON.stringify({ decision }),
       });
       if (!res.ok) {

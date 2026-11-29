@@ -1,3 +1,5 @@
+import { withHousehold } from "../adapters/store.js";
+import { householdFromSession } from "../adapters/policy-bridge.js";
 import crypto from "node:crypto";
 import { defineTool } from "eve/tools";
 import { z } from "zod";
@@ -25,6 +27,7 @@ export default defineTool({
       .describe("Solo si el usuario pidió explícitamente pagar con una cuenta, o para el ajuste de cierre (paga quien transfiere)."),
   }),
   async execute(input, ctx) {
+    return withHousehold(householdFromSession(ctx.session), async () => {
     const caller = resolveCallerFromSession(ctx.session);
     if (caller.memberId === "local-dev") {
       return { ok: false, verdict: "BLOQUEADO", reason: "Sin identidad autenticada no se registran gastos." };
@@ -146,5 +149,6 @@ export default defineTool({
       beloConnection: payer === "deyvi" ? "belo-real" : "belo-partner",
       nextStep: `Cotizá con belo_preview_transfer en la conexión "${payer === "deyvi" ? "belo-real" : "belo-partner"}" con exactamente address=${input.destination}, quoteAmount=${input.amount}, currency=${input.currency}, y mostrá el resumen antes de confirmar.`,
     };
+    });
   },
 });

@@ -1,15 +1,17 @@
-import http from "node:http";
 import crypto from "node:crypto";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
+import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { z } from "zod";
+import { hasRemoteStore, kvGet, kvSet, normalizeHouseholdId } from "./kv.js";
 
-const PORT = Number(process.env.PORT ?? 3101);
-const BASE_URL = process.env.BASE_URL ?? `http://localhost:${PORT}`;
+/**
+ * Simulador de belo: replica nombres y contratos de las tools del MCP real (b2b.belo.app/mcp).
+ * Corre dentro del agente (canal `mock-belo`) para que la demo publicada sea un solo servicio.
+ * Cada hogar tiene sus propios saldos y transacciones: en la demo publicada se guardan en Postgres.
+ */
+export type MockAccountId = "deyvi" | "daniela";
 
-type MockAccountId = "deyvi" | "daniela";
-
-interface MockTx {
+export interface MockTx {
   id: string;
   accountId: MockAccountId;
   type: "transfer" | "swap";
@@ -26,26 +28,82 @@ interface MockTx {
   approval: { status: string; expiresAt: string | null } | null;
 }
 
-const accountBalances: Record<MockAccountId, Record<string, number>> = {
-  deyvi: {
-    USDC: 1450.0,
-    USDT: 320.0,
-    ARGt: 1250000.0,
-    BTC: 0.042, // Moneda personal NO autorizada en el acuerdo (Shadow la protege)
-  },
-  daniela: {
-    USDC: 640.0,
-    USDT: 180.0,
-    ARGt: 450000.0,
-    BTC: 0.015,
-  },
-};
+export interface MockState {
+  balances: Record<MockAccountId, Record<string, number>>;
+  txs: Record<string, MockTx>;
+}
 
-const txs: Record<string, MockTx> = {};
+function initialState(): MockState {
+  return {
+    balances: {
+      // BTC: moneda personal NO autorizada en el acuerdo (Shadow la protege)
+      deyvi: { USDC: 1450.0, USDT: 320.0, ARGt: 1250000.0, BTC: 0.042 },
+      daniela: { USDC: 640.0, USDT: 180.0, ARGt: 450000.0, BTC: 0.015 },
+    },
+    txs: {},
+  };
+}
 
-function createAccountMcpServer(accountId: MockAccountId): McpServer {
+const localStates = new Map<string, MockState>();
+
+/** Carga el estado del simulador para un hogar, corre `fn` y guarda los cambios. */
+export async function withMockState<T>(rawHousehold: unknown, fn: (state: MockState) => T | Promise<T>): Promise<T> {
+  const household = normalizeHouseholdId(rawHousehold) ?? "local";
+  if (!hasRemoteStore) {
+    let state = localStates.get(household);
+    if (!state) localStates.set(household, (state = initialState()));
+    return await fn(state);
+  }
+  const key = `mock:${household}`;
+  const state = (await kvGet<MockState>(key)) ?? initialState();
+  const before = JSON.stringify(state);
+  const result = await fn(state);
+  if (JSON.stringify(state) !== before) await kvSet(key, state);
+  return result;
+}
+
+export function pendingApprovals(state: MockState): MockTx[] {
+  return Object.values(state.txs).filter((t) => t.status === "awaiting_approval");
+}
+
+/** La aprobación en la "app de belo" simulada (el teléfono de cada integrante en la interfaz). */
+export function decideTransaction(state: MockState, id: string, decision: "approve" | "reject"): MockTx | null {
+  const tx = state.txs[id];
+  if (!tx) return null;
+  if (decision === "approve") {
+    const bal = state.balances[tx.accountId];
+    bal[tx.currency] = Math.max(0, (bal[tx.currency] ?? 0) - Number.parseFloat(tx.amount));
+    tx.status = "success";
+    tx.approval = { status: "approved", expiresAt: tx.expiresAt };
+  } else {
+    tx.status = "failed";
+    tx.approval = { status: "rejected", expiresAt: tx.expiresAt };
+  }
+  tx.updatedAt = new Date().toISOString();
+  return tx;
+}
+
+/** Atiende una petición MCP (Streamable HTTP, sin sesión) para una cuenta del hogar. */
+export async function handleMockMcp(request: Request): Promise<Response> {
+  const raw = (request.headers.get("x-belo-account") ?? "daniela").toLowerCase();
+  const accountId: MockAccountId = raw === "deyvi" ? "deyvi" : "daniela";
+  return withMockState(request.headers.get("x-nido-household"), async (state) => {
+    const server = createAccountMcpServer(accountId, state);
+    const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
+    await server.connect(transport);
+    try {
+      return await transport.handleRequest(request);
+    } finally {
+      await transport.close().catch(() => {});
+      await server.close().catch(() => {});
+    }
+  });
+}
+
+function createAccountMcpServer(accountId: MockAccountId, state: MockState): McpServer {
   const server = new McpServer({ name: `belo-mock-${accountId}`, version: "0.1.0" });
-  const balances = accountBalances[accountId];
+  const balances = state.balances[accountId];
+  const txs = state.txs;
 
   server.tool("belo_get_balances", "Available balance per currency (local mock).", {}, async () => {
     const rows =
@@ -198,87 +256,3 @@ function createAccountMcpServer(accountId: MockAccountId): McpServer {
   return server;
 }
 
-const server = http.createServer(async (req, res) => {
-  const url = new URL(req.url ?? "/", BASE_URL);
-  res.setHeader("Access-Control-Allow-Origin", "*");
-  res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
-  res.setHeader("Access-Control-Allow-Headers", "Content-Type, Accept, Mcp-Session-Id, X-Belo-Account");
-
-  if (req.method === "OPTIONS") {
-    res.writeHead(204);
-    res.end();
-    return;
-  }
-
-  if (url.pathname === "/health") {
-    res.writeHead(200, { "Content-Type": "application/json" });
-    res.end(JSON.stringify({ ok: true, service: "belo-local-mock", accounts: ["deyvi", "daniela"] }));
-    return;
-  }
-
-  if (url.pathname === "/api/pending" && req.method === "GET") {
-    const pending = Object.values(txs).filter((t) => t.status === "awaiting_approval");
-    res.writeHead(200, { "Content-Type": "application/json" });
-    res.end(JSON.stringify({ pending }));
-    return;
-  }
-
-  if (url.pathname.startsWith("/api/tx/") && req.method === "GET") {
-    const id = decodeURIComponent(url.pathname.replace("/api/tx/", "").trim());
-    const tx = txs[id];
-    res.writeHead(tx ? 200 : 404, { "Content-Type": "application/json" });
-    res.end(JSON.stringify(tx ?? { ok: false, error: "Transaction not found" }));
-    return;
-  }
-
-  if (url.pathname.startsWith("/api/decide/") && req.method === "POST") {
-    const id = url.pathname.replace("/api/decide/", "").trim();
-    const tx = txs[id];
-    if (!tx) {
-      res.writeHead(404, { "Content-Type": "application/json" });
-      res.end(JSON.stringify({ ok: false, error: "Transaction not found" }));
-      return;
-    }
-    const chunks: Buffer[] = [];
-    for await (const chunk of req) chunks.push(chunk as Buffer);
-    const body = chunks.length ? (JSON.parse(Buffer.concat(chunks).toString("utf8")) as { decision?: string }) : {};
-    const decision = body.decision === "reject" ? "reject" : "approve";
-    if (decision === "approve") {
-      const bal = accountBalances[tx.accountId];
-      bal[tx.currency] = Math.max(0, (bal[tx.currency] ?? 0) - Number.parseFloat(tx.amount));
-      tx.status = "success";
-      tx.approval = { status: "approved", expiresAt: tx.expiresAt };
-    } else {
-      tx.status = "failed";
-      tx.approval = { status: "rejected", expiresAt: tx.expiresAt };
-    }
-    tx.updatedAt = new Date().toISOString();
-    res.writeHead(200, { "Content-Type": "application/json" });
-    res.end(JSON.stringify({ ok: true, tx }));
-    return;
-  }
-
-  if (url.pathname === "/mcp" && req.method === "POST") {
-    const rawAccount = String(req.headers["x-belo-account"] ?? "daniela").toLowerCase();
-    const accountId: MockAccountId = rawAccount === "deyvi" ? "deyvi" : "daniela";
-    const chunks: Buffer[] = [];
-    for await (const chunk of req) chunks.push(chunk as Buffer);
-    const body = chunks.length ? JSON.parse(Buffer.concat(chunks).toString("utf8")) : undefined;
-    const mcp = createAccountMcpServer(accountId);
-    const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
-    res.on("close", () => {
-      transport.close().catch(() => {});
-      mcp.close().catch(() => {});
-    });
-    await mcp.connect(transport);
-    await transport.handleRequest(req, res, body);
-    return;
-  }
-
-  res.writeHead(404);
-  res.end("Not found");
-});
-
-server.listen(PORT, () => {
-  console.log(`[belo-local-mock] escuchando en ${BASE_URL}/mcp (cuentas: deyvi, daniela)`);
-});

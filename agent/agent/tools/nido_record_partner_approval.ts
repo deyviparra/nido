@@ -1,3 +1,5 @@
+import { withHousehold } from "../adapters/store.js";
+import { householdFromSession } from "../adapters/policy-bridge.js";
 import { defineTool } from "eve/tools";
 import { z } from "zod";
 import { readDb } from "../adapters/store.js";
@@ -12,6 +14,7 @@ export default defineTool({
     decision: z.enum(["approve", "reject"]).describe("approve para aprobar, reject para rechazar."),
   }),
   async execute({ expenseId, decision }, ctx) {
+    return withHousehold(householdFromSession(ctx.session), async () => {
     const caller = resolveCallerFromSession(ctx.session);
     if (caller.memberId === "local-dev") {
       return { ok: false, reason: "Sin identidad autenticada no se pueden registrar aprobaciones." };
@@ -29,5 +32,6 @@ export default defineTool({
           ? `OK registrado. Cotizá con belo_preview_transfer en "${connection}" con el mismo destino, monto y moneda del gasto, y después confirmá.`
           : "Gasto cancelado. No se generó ninguna cotización ni movimiento en belo.",
     };
+    });
   },
 });

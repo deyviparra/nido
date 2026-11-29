@@ -12,11 +12,6 @@ export default defineConfig({
         target: EVE_TARGET,
         changeOrigin: true,
       },
-      "/mock-belo": {
-        target: process.env.MOCK_BELO_URL ?? "http://localhost:3101",
-        changeOrigin: true,
-        rewrite: (p) => p.replace(/^\/mock-belo/, ""),
-      },
     },
   },
 });

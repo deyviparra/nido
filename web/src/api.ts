@@ -1,3 +1,4 @@
+import { householdHeader } from "./household";
 import type { DashboardState, MandateChanges, MemberId, MonthPhase } from "./types";
 
 export interface ActionResult {
@@ -12,7 +13,7 @@ export interface ActionResult {
 async function post(path: string, body: unknown, as?: MemberId): Promise<ActionResult> {
   const res = await fetch(`/eve/v1/nido${path}`, {
     method: "POST",
-    headers: { "Content-Type": "application/json", ...(as ? { "X-Nido-User": as } : {}) },
+    headers: { "Content-Type": "application/json", ...householdHeader(), ...(as ? { "X-Nido-User": as } : {}) },
     body: JSON.stringify(body ?? {}),
   });
   let json: ActionResult = {};
@@ -27,7 +28,7 @@ async function post(path: string, body: unknown, as?: MemberId): Promise<ActionR
 
 export const nidoApi = {
   state: async (): Promise<DashboardState | null> => {
-    const res = await fetch("/eve/v1/nido/state");
+    const res = await fetch("/eve/v1/nido/state", { headers: householdHeader() });
     return res.ok ? ((await res.json()) as DashboardState) : null;
   },
   propose: (as: MemberId, changes: MandateChanges, merge = false) => post("/mandate/propose", { changes, merge }, as),
@@ -40,7 +41,7 @@ export const nidoApi = {
   reset: async (phase: MonthPhase, full = false): Promise<DashboardState | null> => {
     const res = await fetch("/eve/v1/nido/reset", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...householdHeader() },
       body: JSON.stringify({ phase, full }),
     });
     return res.ok ? ((await res.json()) as DashboardState) : null;

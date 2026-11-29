@@ -1,3 +1,5 @@
+import { withHousehold } from "../adapters/store.js";
+import { householdFromSession } from "../adapters/policy-bridge.js";
 import { defineTool } from "eve/tools";
 import { z } from "zod";
 import { readDb } from "../adapters/store.js";
@@ -36,6 +38,7 @@ export default defineTool({
       .describe("true para descartar la propuesta pendiente y empezar de cero; por defecto se suma a la propuesta pendiente."),
   }),
   async execute(input, ctx) {
+    return withHousehold(householdFromSession(ctx.session), async () => {
     const caller = resolveCallerFromSession(ctx.session);
     if (caller.memberId === "local-dev") {
       return { ok: false, reason: "Sin identidad autenticada no se pueden proponer cambios." };
@@ -68,5 +71,6 @@ export default defineTool({
       nextStep:
         "Mostrá el resumen en 1-3 líneas y decí que la propuesta queda pendiente hasta que firmen los dos en la tarjeta del acuerdo. NO digas que ya está guardado o vigente.",
     };
+    });
   },
 });

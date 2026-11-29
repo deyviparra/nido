@@ -4,6 +4,8 @@
 
 **Nido** es un agente de finanzas compartidas construido con **Eve** y conectado al **MCP de belo (`https://b2b.belo.app/mcp`)**. Dos personas, cada una con su cuenta de belo, firman un **acuerdo**: cómo se reparten los gastos, el presupuesto, qué pagos necesitan la aprobación de la pareja, los límites y los destinos autorizados. Nido paga los gastos de la casa respetando ese acuerdo. Nadie comparte su cuenta y nadie ve el saldo personal del otro.
 
+**▶ Probar la demo:** **https://nido-web-eight.vercel.app**. Corre con las dos cuentas simuladas y cada visitante tiene su propio hogar, así que no hace falta instalar nada ni tener cuenta de belo.
+
 **▶ Video del pitch (2:24):** [ver en Google Drive](https://drive.google.com/file/d/1z_O1FdOja9bkm84GTvnynA__Lc-ppXZH/view?usp=drivesdk). Incluye una transacción real hecha con el MCP de belo.
 
 | | |
@@ -11,7 +13,8 @@
 | **Reto** | belo · Hackathon 30X |
 | **Operación real** | Pago de 1 USDC por `BELOTAG` contra `b2b.belo.app/mcp`, aprobado por el titular en belo |
 | **Evals** | **25/25** determinísticas (`npm run eval`) · [detalle](./docs/EVALS.md) |
-| **Stack** | Eve (agente) · TypeScript · React + Vite · MCP |
+| **Demo en línea** | [nido-web-eight.vercel.app](https://nido-web-eight.vercel.app) (Vercel + Neon, cuentas simuladas) |
+| **Stack** | Eve (agente) · TypeScript · React + Vite · MCP · Postgres (Neon) |
 
 ---
 
@@ -40,9 +43,9 @@ Más detalle en [docs/PRODUCTO-Y-ARQUITECTURA.md](./docs/PRODUCTO-Y-ARQUITECTURA
 
 ## Cómo probarlo
 
-Hay dos formas de correrlo:
+La forma más rápida es la [demo en línea](https://nido-web-eight.vercel.app). Para correrlo en tu computadora hay dos opciones:
 
-- **A · Modo demo (≈10 min, sin cuenta de belo):** las dos cuentas usan el simulador `mock-belo/`, que replica las tools del MCP de belo. Sirve para recorrer todo el flujo sin mover dinero.
+- **A · Modo demo (≈10 min, sin cuenta de belo):** las dos cuentas usan el simulador de belo que trae el agente (`agent/agent/adapters/mock-belo.ts`), con los mismos nombres y contratos de las tools del MCP real. Sirve para recorrer todo el flujo sin mover dinero.
 - **B · Con tu cuenta real de belo:** tu cuenta pasa a `https://b2b.belo.app/mcp` y los pagos son reales. Es lo que muestra el video.
 
 ### Requisitos
@@ -56,7 +59,6 @@ Hay dos formas de correrlo:
 ```bash
 git clone https://github.com/deyviparra/nido && cd nido
 cd agent && npm install
-cd ../mock-belo && npm install
 cd ../web && npm install --legacy-peer-deps
 cd ..
 ```
@@ -75,25 +77,21 @@ Para la opción A no hace falta cambiar nada: por defecto `BELO_USE_REAL_MCP=fal
 | `BELO_USE_REAL_MCP` | `true` conecta la cuenta del integrante 1 a **belo real**. Con cualquier otro valor, las dos cuentas usan el simulador y la interfaz las marca como "cuenta demo". |
 | `NIDO_BELOTAG` | Tu `$belotag` (sin `$`): el de la cuenta que conectas por OAuth. En la interfaz aparece como el integrante 1 del hogar. |
 | `NIDO_DEMO_REAL_DESTINATION` | Un `$belotag` real **distinto al tuyo** que reciba el pago de prueba. Se carga como destino autorizado con un límite de 5 USD por pago. |
-| `BELO_PARTNER_MCP_URL` | URL del simulador (por defecto `http://localhost:3101/mcp`). |
 | `NIDO_DEMO_MODE` | `false` oculta los botones de "Modo demo". |
 
-### 3. Levantar los tres servicios
+### 3. Levantar el agente y la web
 
-Cada uno en su propia terminal, en este orden:
+Cada uno en su propia terminal:
 
 ```bash
-# Terminal 1 · Simulador de belo en :3101
-cd mock-belo && npm run dev
-
-# Terminal 2 · Agente Nido (Eve) en :2000
+# Terminal 1 · Agente Nido (Eve) en :2000, con el simulador de belo adentro
 cd agent && npm run dev
 
-# Terminal 3 · Web en http://localhost:5173
+# Terminal 2 · Web en http://localhost:5173
 cd web && npm run dev
 ```
 
-La terminal 2 abre la **interfaz de terminal de Eve**:
+La terminal 1 abre la **interfaz de terminal de Eve**:
 
 - Si Eve no encuentra una credencial de modelo, abre `/login`. Elige **OpenAI API Key** (u otra opción) y pega la key. Eve la guarda en el almacén seguro del sistema operativo, nunca en el proyecto.
 - `/model` cambia el modelo si tu key no tiene acceso a `gpt-6.2-sol`.
@@ -112,10 +110,10 @@ Abre **http://localhost:5173**. Verás el onboarding: toca el ejemplo de reglas 
    ```
 
    La consola muestra un `BELO_AUTH_URL`. Ábrelo, inicia sesión en belo y acepta los permisos para operar. Cuando belo vuelve a `http://127.0.0.1:43210/callback`, el script guarda el token en `agent/.eve/belo-oauth.json` (ignorado por Git) y lista las tools del MCP que encontró. Después Nido renueva el token solo.
-3. Reinicia el agente (terminal 2) para que tome la nueva configuración.
+3. Reinicia el agente (terminal 1) para que tome la nueva configuración.
 4. En la web, la cuenta del integrante 1 deja de decir "cuenta demo". Pídele en el chat del hogar: *"Paga 1 USDC a `$<destino>`"*. Nido cotiza en belo y **belo te pide aprobar la operación** (llega un enlace y un código a tu correo). Cuando apruebas, el pago se confirma y el reparto se actualiza con la respuesta de belo.
 
-> **La segunda cuenta sigue simulada.** Cada token OAuth de belo pertenece a una sola persona, así que el integrante 2 (Daniela) corre siempre contra `mock-belo/`. Su "teléfono" en la interfaz muestra las solicitudes de aprobación. En producción se reemplaza por el OAuth de la segunda persona sin cambiar la lógica.
+> **La segunda cuenta sigue simulada.** Cada token OAuth de belo pertenece a una sola persona, así que el integrante 2 (Daniela) corre siempre contra el simulador. Su "teléfono" en la interfaz muestra las solicitudes de aprobación. En producción se reemplaza por el OAuth de la segunda persona sin cambiar la lógica.
 
 ### 5. Tests
 
@@ -132,10 +130,10 @@ Las evals no necesitan credenciales de modelo ni de belo.
 | Síntoma | Qué hacer |
 |---|---|
 | El chat no responde o Eve muestra un error de modelo | Revisa la credencial con `/login` en la terminal de Eve, o elige otro modelo con `/model`. |
-| La web carga pero no muestra datos | Revisa que el agente (`:2000`) y el simulador (`:3101`) estén corriendo. |
+| La web carga pero no muestra datos | Revisa que el agente (`:2000`) esté corriendo. |
 | `npm run oauth:belo` falla | Revisa que tu cuenta de belo esté habilitada para el MCP del hackathon y que el puerto `43210` esté libre (o cámbialo con `BELO_OAUTH_PORT`). |
 | El pago real falla con "destino no encontrado" | `NIDO_DEMO_REAL_DESTINATION` no es un belotag que exista. |
-| Puertos ocupados | `PORT=… npm run dev` en `mock-belo` (y `BELO_PARTNER_MCP_URL`), `npx eve dev --port …` en `agent` y `EVE_URL=http://localhost:… npm run dev` en `web`. |
+| Puertos ocupados | `PORT=… npx eve dev --port …` en `agent` (el mismo número en los dos) y `EVE_URL=http://localhost:… npm run dev` en `web`. |
 
 ---
 
@@ -159,10 +157,16 @@ nido/
 │   ├── PRODUCTO-Y-ARQUITECTURA.md   # Producto, privacidad, aprobaciones y edge cases
 │   ├── EVALS.md                     # Las 25 evals: qué verifica cada una
 │   └── BELO-MCP-FEEDBACK.md         # Propuestas concretas para el MCP de belo
-├── agent/                           # Agente Eve: domain/ (reglas puras), adapters/ (policy, ledger, store), tools/, evals/
-├── mock-belo/                       # Simulador de belo (cuenta de la pareja y modo demo)
+├── agent/                           # Agente Eve: domain/ (reglas puras), adapters/ (policy, ledger, store, simulador de belo), tools/, channels/, evals/
 └── web/                             # Frontend React + Vite con el estilo de belo
 ```
+
+## Cómo está publicada la demo
+
+- **Dos proyectos en Vercel:** `nido-agent` (el agente Eve, desplegado con `eve deploy`) y `nido-web` (la web estática). `web/vercel.json` reenvía `/eve/*` al agente.
+- **Un hogar por visitante:** el navegador genera un id aleatorio y lo manda en `X-Nido-Household`. El acuerdo, los gastos y el estado del simulador de cada hogar se guardan aparte en Postgres (Neon, `DATABASE_URL`). Sin `DATABASE_URL`, como en local, Nido usa el archivo `agent/data/nido-db.json`.
+- **Solo cuentas simuladas:** la demo pública no se conecta a belo real (`BELO_USE_REAL_MCP=false`). La operación real está en el video.
+- **Límite de uso:** cada hogar puede enviar hasta 120 mensajes por día y la demo completa hasta 3000 (`NIDO_MAX_POSTS_PER_HOUSEHOLD`, `NIDO_MAX_POSTS_TOTAL`), para proteger la cuota del modelo.
 
 ## Feedback para el equipo de belo
 

@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { defineChannel, GET, POST } from "eve/channels";
-import { readDb, resetDb } from "../adapters/store.js";
+import { readDb, resetDb, withHousehold } from "../adapters/store.js";
 import {
   discardDraft,
   observeBeloStatus,
@@ -10,7 +10,9 @@ import {
   setMandatePaused,
   signDraft,
 } from "../adapters/household.js";
-import { beloModeFor, isRealBelo, mockBeloBaseUrl } from "../adapters/belo-mode.js";
+import { beloModeFor, isRealBelo } from "../adapters/belo-mode.js";
+import { withMockState } from "../adapters/mock-belo.js";
+import { normalizeHouseholdId } from "../adapters/kv.js";
 import { describeDraft } from "../domain/mandate-draft.js";
 import { computeSplitSnapshot } from "../domain/router.js";
 import type { MandateChanges, MemberId } from "../domain/types.js";
@@ -99,19 +101,24 @@ function withState(extra: Record<string, unknown> = {}, status = 200) {
   return Response.json({ ...extra, state: buildDashboardPayload() }, { status });
 }
 
+/** Cada petición trabaja sobre el hogar del visitante (header X-Nido-Household). */
+function scoped(handler: (request: Request) => Promise<Response>) {
+  return (request: Request) => withHousehold(normalizeHouseholdId(request.headers.get("x-nido-household")), () => handler(request));
+}
+
 export default defineChannel({
   routes: [
-    GET("/eve/v1/nido/state", async () => Response.json(buildDashboardPayload())),
+    GET("/eve/v1/nido/state", scoped(async () => Response.json(buildDashboardPayload()))),
 
-    POST("/eve/v1/nido/mandate/toggle", async (request) => {
+    POST("/eve/v1/nido/mandate/toggle", scoped(async (request) => {
       const member = memberFromRequest(request);
       if (!member) return unauthorized();
       const paused = readDb().mandate.status !== "paused";
       const result = setMandatePaused({ by: member, paused, channel: "group" });
       return withState(result, result.ok ? 200 : 409);
-    }),
+    })),
 
-    POST("/eve/v1/nido/mandate/propose", async (request) => {
+    POST("/eve/v1/nido/mandate/propose", scoped(async (request) => {
       const member = memberFromRequest(request);
       if (!member) return unauthorized();
       const body = await readJson<{ changes: MandateChanges; merge: boolean }>(request);
@@ -122,23 +129,23 @@ export default defineChannel({
         merge: Boolean(body.merge),
       });
       return withState(result, result.ok ? 200 : 422);
-    }),
+    })),
 
-    POST("/eve/v1/nido/mandate/sign", async (request) => {
+    POST("/eve/v1/nido/mandate/sign", scoped(async (request) => {
       const member = memberFromRequest(request);
       if (!member) return unauthorized();
       const body = await readJson<{ draftId: string }>(request);
       const result = signDraft({ signer: member, draftId: body.draftId });
       return withState(result, result.ok ? 200 : 409);
-    }),
+    })),
 
-    POST("/eve/v1/nido/mandate/discard", async (request) => {
+    POST("/eve/v1/nido/mandate/discard", scoped(async (request) => {
       const member = memberFromRequest(request);
       if (!member) return unauthorized();
       return withState({ ok: discardDraft(member) });
-    }),
+    })),
 
-    POST("/eve/v1/nido/expenses/decision", async (request) => {
+    POST("/eve/v1/nido/expenses/decision", scoped(async (request) => {
       const member = memberFromRequest(request);
       if (!member) return unauthorized();
       const body = await readJson<{ expenseId: string; decision: "approve" | "reject" }>(request);
@@ -152,14 +159,14 @@ export default defineChannel({
         channel: "group",
       });
       return withState(result, result.ok ? 200 : 403);
-    }),
+    })),
 
     /**
      * Sincroniza el estado de una transacción SIMULADA consultándolo al simulador desde el servidor.
      * El navegador solo avisa "algo cambió"; el estado lo lee Nido, nunca lo declara el cliente.
      * Las transacciones de la cuenta real se asientan cuando el agente consulta belo_get_transaction.
      */
-    POST("/eve/v1/nido/belo/sync", async (request) => {
+    POST("/eve/v1/nido/belo/sync", scoped(async (request) => {
       const body = await readJson<{ transactionId: string }>(request);
       const txId = String(body.transactionId ?? "");
       const preview = readDb().previews[txId];
@@ -168,9 +175,8 @@ export default defineChannel({
         return withState({ ok: false, reason: "Las transacciones reales se verifican con belo_get_transaction." }, 409);
       }
       try {
-        const res = await fetch(`${mockBeloBaseUrl()}/api/tx/${encodeURIComponent(txId)}`);
-        if (!res.ok) return withState({ ok: false, reason: `El simulador respondió ${res.status}.` }, 502);
-        const tx = (await res.json()) as { id?: string; status?: string; accountId?: string };
+        const tx = await withMockState(request.headers.get("x-nido-household"), (state) => state.txs[txId]);
+        if (!tx) return withState({ ok: false, reason: "El simulador no conoce esa transacción." }, 404);
         if (tx.id !== txId || tx.accountId !== preview.accountId) {
           return withState({ ok: false, reason: "La transacción no coincide con la cotización registrada." }, 409);
         }
@@ -179,14 +185,14 @@ export default defineChannel({
       } catch (err) {
         return withState({ ok: false, reason: `No se pudo consultar el simulador: ${(err as Error).message}` }, 502);
       }
-    }),
+    })),
 
-    POST("/eve/v1/nido/reset", async (request) => {
+    POST("/eve/v1/nido/reset", scoped(async (request) => {
       if (!isDemoMode()) return Response.json({ ok: false, error: "Reset deshabilitado fuera del modo demo." }, { status: 403 });
       const body = await readJson<{ phase: string; full: boolean }>(request);
       const phase = body.phase === "start" || body.phase === "mid" || body.phase === "end" ? body.phase : "end";
       resetDb(phase, { full: Boolean(body.full) });
       return Response.json(buildDashboardPayload());
-    }),
+    })),
   ],
 });

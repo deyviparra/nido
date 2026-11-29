@@ -648,3 +648,25 @@ body,
     height: 75vh;
   }
 }
+
+/* Aviso de la demo publicada */
+.demo-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px 16px;
+  padding: 10px 16px;
+  background: var(--belo-mint-soft);
+  color: var(--belo-mint-ink);
+  font-size: 13px;
+  line-height: 1.4;
+  text-align: center;
+}
+.demo-banner a {
+  color: var(--belo-mint-ink);
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  white-space: nowrap;
+}

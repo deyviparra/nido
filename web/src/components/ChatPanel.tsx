@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect } from "react";
 import { useEveAgent, type EveToolPart } from "eve/react";
+import { householdHeader } from "../household";
 import { openInteractions } from "eve/events";
 import ReactMarkdown from "react-markdown";
 import { Send, Users, Lock, ShieldCheck, Loader2, BarChart3 } from "lucide-react";
@@ -67,6 +68,7 @@ function ChannelChatSession({
     headers: () => ({
       "X-Nido-User": userRef.current,
       "X-Nido-Channel": channelRef.current,
+      ...householdHeader(),
     }),
     onFinish: () => onTurnFinished(),
   });
