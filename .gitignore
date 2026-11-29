@@ -1,0 +1,16 @@
+node_modules/
+.env
+.env.*
+!.env.example
+.eve/
+.vercel/
+.next/
+dist/
+build/
+*.tsbuildinfo
+.DS_Store
+**/data/*.local.json
+
+# Base de datos local de la demo (se regenera desde el seed)
+**/data/nido-db.json
+**/data/nido-db.json.tmp

@@ -1,0 +1,98 @@
+/* Nido × Belo Design Tokens (extraídos de la app Belo v7.26.0) */
+:root {
+  /* Surfaces */
+  --belo-bg: #111211;
+  --belo-surface: #1c1e1c;
+  --belo-surface-hover: #232623;
+  --belo-surface-elevated: #262926;
+  --belo-border: #2b2e2b;
+
+  /* Brand & Accents */
+  --belo-mint: #33f0a8;
+  --belo-mint-hover: #26df99;
+  --belo-mint-soft: #c6f6e2;
+  --belo-mint-ink: #0b1410;
+  --belo-violet: #6342ff;
+
+  /* Gradients */
+  --belo-hero-gradient: linear-gradient(135deg, #1c1e1c 20%, #144936 72%, #1f7453 100%);
+  --belo-card-iridescent: linear-gradient(135deg, #c3bdf6 0%, #9fd7ee 52%, #d4c6f5 100%);
+
+  /* Typography */
+  --belo-text-primary: #ffffff;
+  --belo-text-secondary: #a1a6a1;
+  --belo-text-muted: #6e736e;
+  --belo-font-sans: "Inter", "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+
+  /* Semantic */
+  --belo-success: #33f0a8;
+  --belo-warning: #fbbf24;
+  --belo-danger: #ff6b6b;
+
+  /* Radii & Spacing */
+  --belo-radius-card: 18px;
+  --belo-radius-sm: 12px;
+  --belo-radius-pill: 9999px;
+}
+
+.belo-card {
+  background: var(--belo-surface);
+  border: 1px solid var(--belo-border);
+  border-radius: var(--belo-radius-card);
+}
+
+.belo-hero-card {
+  background: var(--belo-hero-gradient);
+  border: 1px solid rgba(51, 240, 168, 0.22);
+  border-radius: var(--belo-radius-card);
+}
+
+.belo-btn-primary {
+  background: var(--belo-mint);
+  color: var(--belo-mint-ink);
+  border: none;
+  border-radius: var(--belo-radius-pill);
+  font-weight: 700;
+  height: 48px;
+  padding: 0 22px;
+  cursor: pointer;
+  transition: background 140ms ease, transform 100ms ease;
+}
+
+.belo-btn-primary:hover {
+  background: var(--belo-mint-hover);
+}
+
+.belo-btn-primary:active {
+  transform: scale(0.99);
+}
+
+.belo-pill-yield {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: var(--belo-surface-elevated);
+  color: var(--belo-mint);
+  border-radius: var(--belo-radius-pill);
+  padding: 4px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.belo-overline {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--belo-text-secondary);
+}
+
+.belo-tag {
+  color: var(--belo-mint);
+  font-weight: 600;
+}
+
+.belo-num {
+  font-variant-numeric: tabular-nums;
+}
