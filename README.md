@@ -40,42 +40,47 @@ Más detalle en [docs/PRODUCTO-Y-ARQUITECTURA.md](./docs/PRODUCTO-Y-ARQUITECTURA
 
 ## Cómo probarlo
 
-### Requisitos
-- Node.js `>= 22`
-- (Opcional) una cuenta de **belo** habilitada para el MCP del hackathon
+Hay dos formas de correrlo:
 
-### 1. Instalar
+- **A · Modo demo (≈10 min, sin cuenta de belo):** las dos cuentas usan el simulador `mock-belo/`, que replica las tools del MCP de belo. Sirve para recorrer todo el flujo sin mover dinero.
+- **B · Con tu cuenta real de belo:** tu cuenta pasa a `https://b2b.belo.app/mcp` y los pagos son reales. Es lo que muestra el video.
+
+### Requisitos
+
+- **Node.js `>= 22`** y Git.
+- **Una credencial de modelo para Eve.** El agente usa `openai("gpt-6.2-sol")` (`agent/agent/agent.ts`), así que lo más directo es una `OPENAI_API_KEY`. Eve también acepta una cuenta de Vercel o una key de AI Gateway, OpenAI o Anthropic desde `/login` (ver paso 3).
+- Solo para la opción B: una cuenta de **belo** habilitada para el MCP del hackathon y un segundo `$belotag` real que pueda recibir 1 USDC de prueba.
+
+### 1. Clonar e instalar
 
 ```bash
+git clone https://github.com/deyviparra/nido && cd nido
 cd agent && npm install
 cd ../mock-belo && npm install
 cd ../web && npm install --legacy-peer-deps
+cd ..
 ```
 
-### 2. Configurar (`agent/.env`)
+### 2. Configurar `agent/.env`
 
 ```bash
 cp agent/.env.example agent/.env
 ```
 
+Para la opción A no hace falta cambiar nada: por defecto `BELO_USE_REAL_MCP=false` y las dos cuentas usan el simulador.
+
 | Variable | Para qué |
 |---|---|
-| `BELO_USE_REAL_MCP` | `true`: la cuenta de Deyvi usa **belo real**. Con cualquier otro valor, **las dos cuentas usan el simulador** (la interfaz lo marca como "cuenta demo"). |
-| `NIDO_DEYVI_BELOTAG` | Tu `$belotag` real (sin `$`). |
-| `NIDO_DEMO_REAL_DESTINATION` | Un `$belotag` real de prueba (por ejemplo, el de un compañero) para la operación de punta a punta. Se carga como destino autorizado con un límite de 5 USD. |
-| `NIDO_DEMO_MODE` | `false` deshabilita los botones de "Modo demo". |
-
-Para usar belo real, conecta tu cuenta por OAuth (Dynamic Client Registration + PKCE). El token se guarda solo en local (`agent/.eve/belo-oauth.json`, ignorado por Git) y se renueva automáticamente:
-
-```bash
-cd agent && npm run oauth:belo
-```
-
-Abre el `BELO_AUTH_URL` que muestra la consola, inicia sesión en belo y marca los permisos para operar.
-
-> **Segunda cuenta:** cada token OAuth de belo pertenece a una sola persona y este proyecto tiene un solo `$belotag` real. Por eso la cuenta de Daniela corre siempre contra `mock-belo/`, que replica los nombres y contratos del MCP de belo. En producción se reemplaza por el OAuth de la segunda persona sin cambiar la lógica. En la interfaz, el "teléfono" de cada integrante muestra las solicitudes de aprobación.
+| `OPENAI_API_KEY` | Credencial del modelo. Puedes ponerla aquí, exportarla en la terminal o usar `/login` (paso 3). |
+| `BELO_USE_REAL_MCP` | `true` conecta la cuenta del integrante 1 a **belo real**. Con cualquier otro valor, las dos cuentas usan el simulador y la interfaz las marca como "cuenta demo". |
+| `NIDO_DEYVI_BELOTAG` | El `$belotag` (sin `$`) de la cuenta que conectas por OAuth. En la demo, el integrante 1 se llama "Deyvi"; con tu cuenta, pon aquí tu belotag. |
+| `NIDO_DEMO_REAL_DESTINATION` | Un `$belotag` real **distinto al tuyo** que reciba el pago de prueba. Se carga como destino autorizado con un límite de 5 USD por pago. |
+| `BELO_PARTNER_MCP_URL` | URL del simulador (por defecto `http://localhost:3101/mcp`). |
+| `NIDO_DEMO_MODE` | `false` oculta los botones de "Modo demo". |
 
 ### 3. Levantar los tres servicios
+
+Cada uno en su propia terminal, en este orden:
 
 ```bash
 # Terminal 1 · Simulador de belo en :3101
@@ -88,13 +93,49 @@ cd agent && npm run dev
 cd web && npm run dev
 ```
 
-### 4. Tests
+La terminal 2 abre la **interfaz de terminal de Eve**:
+
+- Si Eve no encuentra una credencial de modelo, abre `/login`. Elige **OpenAI API Key** (u otra opción) y pega la key. Eve la guarda en el almacén seguro del sistema operativo, nunca en el proyecto.
+- `/model` cambia el modelo si tu key no tiene acceso a `gpt-6.2-sol`.
+- No hace falta chatear en la terminal: la demo se usa desde la web. Para correr el agente sin esa interfaz: `npx eve dev --no-ui`.
+- Los avisos `Ignoring unsupported directory "adapters/"` y `"domain/"` son normales: son módulos propios que Eve no tiene que descubrir.
+
+Abre **http://localhost:5173**. Verás el onboarding: toca el ejemplo de reglas (o "Usar el acuerdo sugerido"), firma con los dos integrantes y sigue el [guion de la demo](#guion-de-la-demo-3-min).
+
+### 4. (Opción B) Conectar tu cuenta real de belo
+
+1. En `agent/.env`: `BELO_USE_REAL_MCP=true`, tu belotag en `NIDO_DEYVI_BELOTAG` y el belotag de destino en `NIDO_DEMO_REAL_DESTINATION`.
+2. Conecta la cuenta por OAuth (Dynamic Client Registration + PKCE, sin configurar nada a mano):
+
+   ```bash
+   cd agent && npm run oauth:belo
+   ```
+
+   La consola muestra un `BELO_AUTH_URL`. Ábrelo, inicia sesión en belo y acepta los permisos para operar. Cuando belo vuelve a `http://127.0.0.1:43210/callback`, el script guarda el token en `agent/.eve/belo-oauth.json` (ignorado por Git) y lista las tools del MCP que encontró. Después Nido renueva el token solo.
+3. Reinicia el agente (terminal 2) para que tome la nueva configuración.
+4. En la web, la cuenta del integrante 1 deja de decir "cuenta demo". Pídele en el chat del hogar: *"Paga 1 USDC a `$<destino>`"*. Nido cotiza en belo y **belo te pide aprobar la operación** (llega un enlace y un código a tu correo). Cuando apruebas, el pago se confirma y el reparto se actualiza con la respuesta de belo.
+
+> **La segunda cuenta sigue simulada.** Cada token OAuth de belo pertenece a una sola persona, así que el integrante 2 (Daniela) corre siempre contra `mock-belo/`. Su "teléfono" en la interfaz muestra las solicitudes de aprobación. En producción se reemplaza por el OAuth de la segunda persona sin cambiar la lógica.
+
+### 5. Tests
 
 ```bash
 cd agent
 npm run typecheck
 npm run eval      # 25 evals determinísticas (núcleo + integración con la policy de belo)
 ```
+
+Las evals no necesitan credenciales de modelo ni de belo.
+
+### Problemas comunes
+
+| Síntoma | Qué hacer |
+|---|---|
+| El chat no responde o Eve muestra un error de modelo | Revisa la credencial con `/login` en la terminal de Eve, o elige otro modelo con `/model`. |
+| La web carga pero no muestra datos | Revisa que el agente (`:2000`) y el simulador (`:3101`) estén corriendo. |
+| `npm run oauth:belo` falla | Revisa que tu cuenta de belo esté habilitada para el MCP del hackathon y que el puerto `43210` esté libre (o cámbialo con `BELO_OAUTH_PORT`). |
+| El pago real falla con "destino no encontrado" | `NIDO_DEMO_REAL_DESTINATION` no es un belotag que exista. |
+| Puertos ocupados | `PORT=… npm run dev` en `mock-belo` (y `BELO_PARTNER_MCP_URL`), `npx eve dev --port …` en `agent` y `EVE_URL=http://localhost:… npm run dev` en `web`. |
 
 ---
 
