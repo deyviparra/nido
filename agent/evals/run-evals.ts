@@ -8,6 +8,8 @@ const TMP = fs.mkdtempSync(path.join(os.tmpdir(), "nido-evals-"));
 process.env.NIDO_DATA_DIR = TMP;
 delete process.env.BELO_USE_REAL_MCP;
 delete process.env.NIDO_DEMO_REAL_DESTINATION;
+delete process.env.DATABASE_URL;
+delete process.env.NIDO_DEMO_MODE;
 
 const { createInitialDatabase, createRealisticSeedExpenses } = await import("../agent/domain/seed.js");
 const { evaluateExpenseMandate, getMemberCycleSpentUsd } = await import("../agent/domain/mandate.js");
@@ -20,6 +22,7 @@ const { buildIdempotencyKey, canTransition, transitionExpense } = await import("
 const store = await import("../agent/adapters/store.js");
 const household = await import("../agent/adapters/household.js");
 const bridge = await import("../agent/adapters/policy-bridge.js");
+const { demoPaymentCases } = await import("./demo-payment.js");
 
 import type { ExpenseRecord, MemberId, NidoDatabase, PreviewRecord } from "../agent/domain/types.js";
 
@@ -523,6 +526,32 @@ const evals: EvalCase[] = [
   },
 ];
 
+evals.push(...demoPaymentCases.map((test, i) => ({ id: evals.length + i + 1, ...test })));
+evals.push({
+  id: evals.length + 1,
+  name: "Ajuste de cierre: redistribuye los aportes sin sumar un segundo gasto",
+  run: () => {
+    const db = freshActiveDb();
+    const before = computeSplitSnapshot(db.mandate, db.expenses);
+    assert.ok(before.settlement);
+    const { from, to, amountUsd } = before.settlement;
+    const route = chooseNextPayer(db.mandate, db.expenses, amountUsd, undefined, to);
+    assert.equal(route.recommendedPayer, from);
+    assert.equal(route.projectedDeyviPercent, before.deyviTargetPercent);
+    const payment = routedExpense({ payer: from, destination: db.mandate.members[to].belotag, amount: amountUsd.toFixed(2), usdEquivalent: amountUsd });
+    assert.deepEqual(computeSplitSnapshot(db.mandate, db.expenses), before);
+    // Una transferencia confirmada, incluso de una base anterior al campo settlementTo.
+    const confirmed = { ...payment, state: "CONFIRMADO" as const };
+    const withTransfer = [...db.expenses.filter(e => e.id !== payment.id), confirmed];
+    const after = computeSplitSnapshot(db.mandate, withTransfer);
+    assert.equal(after.totalSpentUsd, before.totalSpentUsd);
+    assert.equal(after.deyviActualPercent, before.deyviTargetPercent);
+    assert.equal(after.settlement, null);
+    const renamed = structuredClone(db.mandate);
+    renamed.members[to].belotag = "otro.nombre";
+    assert.deepEqual(computeSplitSnapshot(renamed, [...withTransfer.slice(0, -1), { ...confirmed, settlementTo: to }]), after);
+  },
+});
 let passed = 0;
 console.log(`\n=== Nido · Suite de ${evals.length} evals determinísticas ===\n`);
 for (const tc of evals) {

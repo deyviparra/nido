@@ -1,0 +1,265 @@
+.nido-chat, .nido-activity { min-width: 0; }
+.nido-chat {
+  color-scheme: dark;
+  background: #181b19;
+  border-color: #313833;
+}
+.nido-chat h2, .nido-activity h2 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  color: var(--belo-text-primary);
+  font-size: 18px;
+  line-height: 1.25;
+  letter-spacing: -.025em;
+}
+.chat-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 18px 18px 13px;
+}
+.chat-head h2 svg, .nido-activity h2 svg { color: #b3c0b8; flex-shrink: 0; }
+.phone-select {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  color: var(--belo-text-secondary);
+  position: relative;
+}
+.phone-select select {
+  background: transparent;
+  color: #d3ded6;
+  border: 0;
+  cursor: pointer;
+  appearance: none;
+  padding: 6px 17px 6px 2px;
+  font: inherit;
+  font-size: 13px;
+}
+.phone-select option { background: var(--belo-surface); color: var(--belo-text-primary); }
+.phone-select > svg:last-child { position: absolute; right: 1px; pointer-events: none; }
+.chat-channels {
+  display: flex;
+  align-items: stretch;
+  gap: 5px;
+  margin: 0 18px;
+  padding: 3px;
+  border-radius: 11px;
+  background: #101310;
+}
+.chat-channels button {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  flex: 1;
+  border: 0;
+  min-width: 0;
+  border-radius: 8px;
+  min-height: 35px;
+  padding: 4px 7px;
+  color: #adb7b0;
+  background: transparent;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.chat-channels button svg { flex: none; }
+.chat-channels button:hover { color: #f5fcf7; }
+.chat-channels button[aria-pressed="true"] { background: #29382f; color: #c6f6e2; }
+.chat-privacy {
+  display: flex;
+  gap: 7px;
+  align-items: flex-start;
+  margin: 0;
+  padding: 10px 19px 12px;
+  color: #adb9b0;
+  border-bottom: 1px solid var(--belo-border);
+  font-size: 12px;
+  line-height: 1.45;
+}
+.chat-privacy svg { flex: none; color: #9dd8b8; margin-top: 1px; }
+.nido-chat .chat-transcript {
+  gap: 16px;
+  padding: clamp(16px, 2.2vw, 30px);
+  overscroll-behavior-y: contain;
+  scrollbar-gutter: stable;
+}
+.chat-welcome, .payment-welcome {
+  width: 100%;
+  max-width: 520px;
+  margin: auto;
+  padding: 6px 0;
+}
+.chat-welcome > svg { color: var(--belo-mint); margin-bottom: 10px; }
+.chat-welcome h3, .payment-welcome h3 {
+  margin: 0;
+  color: #f0f6f1;
+  font-size: clamp(24px, 2.4vw, 34px);
+  font-weight: 650;
+  line-height: 1.13;
+  letter-spacing: -.035em;
+}
+.chat-welcome p, .payment-welcome > p, .payment-detail p, .phone-request p, .audit-feed > p {
+  margin: 9px 0 0;
+  color: #b6c1b8;
+  font-size: 14px;
+  line-height: 1.55;
+}
+.payment-presets {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  margin-top: 20px;
+  border-block: 1px solid #343f36;
+}
+.payment-presets > button {
+  display: flex;
+  gap: 11px;
+  align-items: center;
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  border-radius: 0;
+  padding: 13px 3px;
+  background: transparent;
+  color: #eef6f0;
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+}
+.payment-presets > button + button { border-top: 1px solid #343f36; }
+.payment-presets > button:hover { background: #202921; }
+.preset-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 37px;
+  height: 37px;
+  border-radius: 10px;
+  color: #91ebba;
+  background: #253b2c;
+}
+.preset-icon.furniture { color: #c8bbf2; background: #332f40; }
+.preset-copy { flex: 1; min-width: 0; }
+.preset-copy strong, .preset-copy small { display: block; overflow-wrap: anywhere; }
+.preset-copy strong { font-size: 15px; font-weight: 650; }
+.preset-copy small, .preset-amount small { font-size: 12px; color: #b3c0b6; }
+.preset-copy small { margin-top: 3px; }
+.preset-amount { font-size: 15px; font-weight: 650; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.preset-amount small { font-size: 10px; }
+.payment-presets > button > svg { flex: none; color: #93a197; }
+.payment-detail { max-width: 520px; width: 100%; margin: auto; }
+.payment-back, .audit-show, .decision-result button, .chat-error button {
+  font: inherit;
+  font-size: 13px;
+  background: transparent;
+  border: 0;
+  padding: 6px 0;
+  color: #a5ebc6;
+  cursor: pointer;
+}
+.payment-back { display: inline-flex; align-items: center; gap: 3px; margin: 0 0 12px; }
+.payment-status { display: flex; align-items: center; gap: 7px; font-size: 14px; font-weight: 600; }
+.payment-status.positive { color: var(--belo-mint); }
+.payment-status.negative { color: var(--belo-danger); }
+.payment-status.pending { color: #e7d39d; }
+.payment-detail h3 { margin: 6px 0 15px; color: #f1f8f3; font-size: clamp(29px, 3vw, 40px); letter-spacing: -.035em; font-variant-numeric: tabular-nums; }
+.payment-detail h3 span, .request-amount small { font-size: .43em; letter-spacing: 0; color: #b9c6bd; }
+.payment-facts { margin: 8px 0; padding: 8px 0; border-block: 1px solid #344037; }
+.payment-facts > div { display: flex; align-items: baseline; gap: 10px; justify-content: space-between; padding: 4px 0; font-size: 13px; line-height: 1.3; }
+.payment-facts dt { color: #abbaaf; }
+.payment-facts dd { margin: 0; text-align: right; color: #edf5ef; font-weight: 550; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.payment-detail .receipt-note { color: #b8e5ca; }
+.payment-action { display: inline-flex; gap: 10px; align-items: center; justify-content: center; margin-top: 14px; min-height: 42px; }
+.receipt-id { margin-top: 10px; color: #b6c1b8; font-size: 12px; line-height: 1.6; }
+.receipt-id code { overflow-wrap: anywhere; }
+.receipt-id summary { cursor: pointer; }
+.chat-entry { display: flex; flex-direction: column; align-items: flex-start; gap: 7px; }
+.chat-entry.user { align-items: flex-end; }
+.chat-entry:empty { display: none; }
+.chat-author { display: block; margin-bottom: 3px; font-size: 12px; color: #b4c6b9; }
+.chat-entry .msg-bubble { overflow-wrap: anywhere; max-width: 93%; white-space: normal; }
+.chat-entry .msg-markdown pre { white-space: pre-wrap; }
+.chat-entry .msg-markdown a { color: #b1f9d3; }
+.chat-pending { display: inline-flex; align-items: center; gap: 7px; color: #b1dec4; font-size: 13px; }
+.chat-error, .payment-detail .chat-error, .payment-welcome .chat-error {
+  color: #ffd2cd; background: #3a2928; border-radius: 8px; padding: 10px 12px; margin: 8px 0; font-size: 13px; line-height: 1.45; overflow-wrap: anywhere;
+}
+.chat-error button { display: block; color: #fff; text-decoration: underline; }
+.chat-request { padding: 12px; border: 1px solid #796640; border-radius: 12px; }
+.chat-request > div { display: flex; flex-wrap: wrap; gap: 7px; }
+.chat-suggestions { display: flex; flex-wrap: nowrap; gap: 6px; overflow-x: auto; padding: 10px 14px 7px; border-top: 1px solid var(--belo-border); }
+.chat-suggestions button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 5px; flex: none;
+  cursor: pointer; font: inherit; font-size: 12px; color: #bdc9bf; border: 1px solid #374038; background: transparent; border-radius: 999px; padding: 6px 10px;
+}
+.chat-suggestions button:hover { color: #edfff2; border-color: #688a72; }
+.nido-chat .nido-composer { padding: 4px 14px 14px; background: none; border-top: none; gap: 8px; }
+.nido-composer .chat-input { min-width: 0; height: 44px; background: #101411; border-color: #3b463e; font: inherit; font-size: 16px; }
+.nido-composer .chat-input:focus { border-color: var(--belo-mint); }
+.nido-composer .chat-input::placeholder { color: #99a69c; }
+.nido-composer .belo-btn-primary { flex: 0 0 44px; width: 44px; height: 44px; padding: 0; display: grid; place-items: center; }
+.nido-composer .belo-btn-primary:disabled { background: #344038; color: #adb7af; }
+.nido-chat button:disabled, .nido-activity button:disabled { cursor: default; }
+.nido-chat button:disabled:not(.nido-composer button), .nido-activity button:disabled { opacity: .65; }
+.nido-chat :is(button,select,input,summary,a):focus-visible, .nido-activity :is(button,summary):focus-visible {
+  outline: 2px solid var(--belo-mint); outline-offset: 2px;
+}
+.nido-activity .approval-list, .nido-activity .audit-feed, .nido-activity .audit-rules {
+  padding: 16px; border: 1px solid var(--belo-border); background: var(--belo-surface); border-radius: 15px;
+}
+.nido-activity h2 { font-size: 16px; }
+.approval-empty { display: flex; align-items: center; gap: 8px; margin: 13px 0 0; font-size: 13px; color: #bcc9bf; }
+.approval-empty svg { color: #97cfae; }
+.phone-request { margin-top: 14px; padding-top: 12px; border-top: 1px solid #374139; }
+.phone-account { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--belo-mint-soft); }
+.phone-request h3 { margin: 5px 0; font-size: 15px; }
+.request-amount { display: block; margin: 9px 0 4px; font-size: 27px; line-height: 1.2; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+.phone-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+.phone-actions button { min-height: 40px; height: auto; padding: 8px 12px; }
+.phone-request p { font-size: 13px; }
+.decision-result { color: #c2ecd3; font-size: 13px; }
+.decision-result p { margin-bottom: 0; }
+.audit-rules > summary { display: flex; align-items: center; gap: 9px; cursor: pointer; font-weight: 650; font-size: 15px; list-style: none; }
+.audit-rules > summary::-webkit-details-marker { display: none; }
+.audit-rules > summary svg { color: #afc1b4; }
+.audit-rules > summary svg:last-child { margin-left: auto; }
+.audit-rules[open] > summary svg:last-child { transform: rotate(180deg); }
+.audit-rules dl { margin: 12px 0 0; }
+.audit-rules dl div { border-top: 1px solid var(--belo-border); padding: 8px 0; font-size: 13px; line-height: 1.4; }
+.audit-rules dt { font-weight: 600; color: #e2ede5; }
+.audit-rules dd { margin: 2px 0 0; color: #b0bcb4; }
+.audit-feed ol { margin: 14px 0 0; padding: 0; list-style: none; }
+.audit-feed li { display: flex; align-items: flex-start; gap: 9px; position: relative; padding-bottom: 17px; }
+.audit-feed li:not(:last-child)::after { content: ""; position: absolute; top: 23px; bottom: 2px; left: 10px; width: 1px; background: #37423a; }
+.audit-feed li:last-child { padding-bottom: 0; }
+.event-icon { width: 21px; height: 21px; flex: none; display: grid; place-items: center; color: #9adaaf; }
+.event-icon.block { color: var(--belo-danger); } .event-icon.warn { color: var(--belo-warning); }
+.event-body { min-width: 0; flex: 1; }
+.event-meta { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; line-height: 1.4; }
+.event-meta strong { color: #dbe6de; font-size: 13px; }
+.event-meta time { font-size: 11px; color: #a5b2aa; font-variant-numeric: tabular-nums; }
+.event-body p { margin: 3px 0 0; color: #afbcb2; font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; }
+.audit-show { margin-top: 9px; }
+@media (max-width: 480px) {
+  .chat-head { padding: 13px 14px 10px; }
+  .chat-channels { margin-inline: 13px; }
+  .chat-channels button { min-height: 40px; }
+  .chat-privacy { padding-inline: 15px; }
+  .nido-chat .chat-transcript { padding: 16px 14px; }
+  .chat-suggestions { padding-inline: 10px; }
+  .nido-chat .nido-composer { padding: 5px 10px 10px; }
+  .payment-presets > button { gap: 8px; padding-block: 10px; }
+  .preset-icon { width: 32px; height: 32px; }
+  .preset-amount small { display: block; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .nido-chat .spin { animation: none; }
+}

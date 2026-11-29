@@ -1,177 +1,124 @@
-# Nido × belo · La caja común del hogar sobre banca agéntica
+# Nido × belo · La caja común del hogar
 
-> **Las parejas no quieren una cuenta conjunta. Quieren una caja común sin perder el control ni la privacidad de su dinero.**
+Deyvi y Daniela comparten el súper y el alquiler, pero cada uno cobra en su propia cuenta. En Nido acuerdan cuánto aporta cada uno, qué destinos se pueden pagar y cuándo consultar a la pareja. Ante cada gasto, el agente elige la cuenta que mejor mantiene el reparto, explica su elección y pide las aprobaciones que correspondan. El titular conserva el control del pago en belo.
 
-**Nido** es un agente de finanzas compartidas construido con **Eve** y conectado al **MCP de belo (`https://b2b.belo.app/mcp`)**. Dos personas, cada una con su cuenta de belo, firman un **acuerdo**: cómo se reparten los gastos, el presupuesto, qué pagos necesitan la aprobación de la pareja, los límites y los destinos autorizados. Nido paga los gastos de la casa respetando ese acuerdo. Nadie comparte su cuenta y nadie ve el saldo personal del otro.
+**Hackathon 30X · Reto de banca agéntica de belo**
 
-**▶ Probar la demo:** **https://nido-web-eight.vercel.app**. Corre con las dos cuentas simuladas y cada visitante tiene su propio hogar, así que no hace falta instalar nada ni tener cuenta de belo.
-
-**▶ Video del pitch (2:24):** [ver en Google Drive](https://drive.google.com/file/d/1z_O1FdOja9bkm84GTvnynA__Lc-ppXZH/view?usp=drivesdk). Incluye una transacción real hecha con el MCP de belo.
-
-| | |
+| Para el jurado | Qué muestra |
 |---|---|
-| **Reto** | belo · Hackathon 30X |
-| **Operación real** | Pago de 1 USDC por `BELOTAG` contra `b2b.belo.app/mcp`, aprobado por el titular en belo |
-| **Evals** | **25/25** determinísticas (`npm run eval`) · [detalle](./docs/EVALS.md) |
-| **Demo en línea** | [nido-web-eight.vercel.app](https://nido-web-eight.vercel.app) (Vercel + Neon, cuentas simuladas) |
-| **Stack** | Eve (agente) · TypeScript · React + Vite · MCP · Postgres (Neon) |
+| [Pitch de 2 min 24 s](https://drive.google.com/file/d/1z_O1FdOja9bkm84GTvnynA__Lc-ppXZH/view?usp=drivesdk) | Una transferencia **real de 1 USDC** por `BELOTAG`, aprobada por el titular a través del MCP de belo. |
+| [Probar la demo](https://nido-web-eight.vercel.app) | Firmá el acuerdo y seguí un pago hasta el recibo. Cada visitante tiene su propio hogar con dos cuentas simuladas. |
+| [Grabación de esta versión](./docs/demo-guiada.mp4) | El recorrido guiado de la interfaz local con cuentas simuladas. El código incluye **30 pruebas determinísticas**. [Ver resultados](./docs/EVALS.md) |
 
----
+## Probar un pago en esta versión
 
-## Cómo responde al reto
+Abrí la [demo pública](https://nido-web-eight.vercel.app) para seguir estos pasos. El recorrido guiado usa cuentas simuladas y se puede completar sin una credencial de modelo. También podés [ejecutarlo en tu equipo](#instalación-local).
 
-| El reto pide | Cómo lo resuelve Nido |
+1. **Acordar.** Elegí **Usar el acuerdo sugerido** y firmá como Deyvi y como Daniela. La caja se activa con la segunda firma. El acuerdo sugiere un reparto 60/40, un presupuesto mensual de 2.000 USD y aprobación de la pareja por encima de 300 USD.
+2. **Pagar el súper.** En el chat del hogar, elegí **Pagar el súper** por **32,50 USDC**. Revisá la cuenta elegida y la cotización para `$super.barrio`. Pulsá **Pedir aprobación en belo**, abrí el teléfono indicado y elegí **Aprobar en belo**. **Ver recibo en el chat** muestra la referencia de la operación. El gasto ya cuenta para el reparto.
+3. **Probar el segundo control.** En **Pagos de prueba**, elegí **Pagar un sillón** por **350 USDC**. El acuerdo exige primero el OK de la pareja. En su teléfono, elegí **Dar el OK**, volvé al pago para cotizarlo y pedí la aprobación del titular. También podés rechazarlo y comprobar que el gasto total se conserva.
+
+[![Recibo del pago de prueba del hogar. Abrir el vídeo del recorrido local.](./docs/recibo-demo.webp)](./docs/demo-guiada.mp4)
+
+## Qué controla el acuerdo
+
+| Momento | Qué hace Nido |
 |---|---|
-| **Reglas claras** | La pareja escribe sus reglas en lenguaje natural. Nido las convierte en una **propuesta de acuerdo** estructurada que **solo entra en vigor cuando firman los dos**. Cualquier cambio posterior, incluido agregar un destino, vuelve a pedir las dos firmas. |
-| **Control humano** | Quien paga confirma cada pago en belo. Los pagos grandes o fuera de cupo piden además la **aprobación de la pareja** desde su teléfono. Cualquiera de los dos puede **pausar** la caja al instante. |
-| **Transparencia** | Antes de pagar, Nido muestra la cotización y **por qué eligió esa cuenta** (cómo queda el reparto). Después publica un **recibo explicado**. Todo queda en una auditoría en vivo. |
+| Antes de pagar | Valida las dos firmas, el estado de la caja, la moneda y el destino. Calcula qué cuenta acerca los aportes al reparto y revisa el límite general o específico del destino. Por encima del umbral o del cupo del integrante, pide la aprobación de la pareja. |
+| Al confirmar | Comprueba que la cotización siga vigente, pertenezca al gasto aprobado y respete las monedas de débito autorizadas. La pareja aprueba ese gasto concreto. El titular autoriza la operación en belo. |
+| Después | Actualiza el libro del hogar con la respuesta de belo. Un pago rechazado conserva el reparto anterior. El recibo explica quién pagó y por qué. El ajuste de cierre entre integrantes redistribuye sus aportes y conserva el total gastado. |
+| Cambios y privacidad | Cambiar el reparto, los límites o los destinos requiere ambas firmas. Cualquiera puede pausar la caja. El chat del hogar muestra gastos y reglas compartidas. Las consultas de datos personales se reservan al chat privado del integrante. |
 
-## Arquitectura: un agente y un núcleo determinístico
+## Instalación local
 
-"Un prompt no es un sistema": **la IA propone, el código valida y las personas deciden.**
+Usá **Node.js 24 o posterior** (Eve 1.5 lo requiere) y npm. Desde la raíz de esta copia de `nido`, instalá las dependencias fijadas en los dos lockfiles. La edición publicada también está disponible en el [repositorio público](https://github.com/deyviparra/nido).
 
-- **Agente (`agent/agent/instructions.md`):** entiende lenguaje natural, arma propuestas de acuerdo, explica cotizaciones y recibos, y dibuja gráficos en el chat.
-- **Juez (`domain/mandate.ts`):** evalúa cada gasto contra el acuerdo: si está firmado o en pausa, la moneda, el destino autorizado, el límite por pago (general y por destino, por ejemplo el arriendo), el cupo del ciclo y el umbral de aprobación de la pareja.
-- **Shadow (`domain/shadow.ts` + `adapters/policy-bridge.ts`):** frena duplicados (idempotencia por destino, monto y día), cotizaciones no registradas o vencidas, débitos en monedas personales no autorizadas y **cualquier lectura personal en el chat del hogar antes de llamar a belo**.
-- **Policy de belo (`adapters/policy-bridge.ts`):** belo solo cotiza un gasto que ya pasó por el Juez, **desde la cuenta que eligió el enrutador** y por **el mismo monto y destino**. La aprobación de la pareja no sirve para otro monto.
-- **Ledger (`adapters/household.ts`):** el reparto solo cambia con **lo que responde belo** (`confirm` / `get_transaction`), nunca con lo que dice el modelo. Máquina de estados estricta: `PROPUESTO → ESPERANDO_PAREJA → COTIZADO → ESPERANDO_BELO → PENDIENTE → CONFIRMADO | RECHAZADO | BLOQUEADO | DESCONOCIDO`.
-- **Privacidad por canal:** en el chat del hogar no se consultan saldos, movimientos, alcancías ni contactos personales. Se niegan antes de la llamada, así que el navegador nunca los recibe. En el chat privado, cada uno ve su saldo y su rendimiento.
-
-Más detalle en [docs/PRODUCTO-Y-ARQUITECTURA.md](./docs/PRODUCTO-Y-ARQUITECTURA.md).
-
----
-
-## Cómo probarlo
-
-La forma más rápida es la [demo en línea](https://nido-web-eight.vercel.app). Para correrlo en tu computadora hay dos opciones:
-
-- **A · Modo demo (≈10 min, sin cuenta de belo):** las dos cuentas usan el simulador de belo que trae el agente (`agent/agent/adapters/mock-belo.ts`), con los mismos nombres y contratos de las tools del MCP real. Sirve para recorrer todo el flujo sin mover dinero.
-- **B · Con tu cuenta real de belo:** tu cuenta pasa a `https://b2b.belo.app/mcp` y los pagos son reales. Es lo que muestra el video.
-
-### Requisitos
-
-- **Node.js `>= 22`** y Git.
-- **Una credencial de modelo para Eve.** El agente usa `openai("gpt-6.2-sol")` (`agent/agent/agent.ts`), así que lo más directo es una `OPENAI_API_KEY`. Eve también acepta una cuenta de Vercel o una key de AI Gateway, OpenAI o Anthropic desde `/login` (ver paso 3).
-- Solo para la opción B: una cuenta de **belo** habilitada para el MCP del hackathon y un segundo `$belotag` real que pueda recibir 1 USDC de prueba.
-
-### 1. Clonar e instalar
-
-```bash
-git clone https://github.com/deyviparra/nido && cd nido
-cd agent && npm install
-cd ../web && npm install --legacy-peer-deps
+```sh
+cd agent
+npm ci
+cd ../web
+npm ci --legacy-peer-deps
 cd ..
 ```
 
-### 2. Configurar `agent/.env`
+En una copia nueva, las dos cuentas usan el simulador de forma predeterminada. Podés copiar `agent/.env.example` a `agent/.env` si querés configurar variables. Para el recorrido guiado, mantené `BELO_USE_REAL_MCP=false` y `NIDO_DEMO_MODE=true`. Iniciá dos terminales desde la raíz:
 
-```bash
-cp agent/.env.example agent/.env
+```sh
+# Terminal 1 · Eve y el simulador en el puerto 2000
+cd agent
+npx eve dev --no-ui
 ```
 
-Para la opción A no hace falta cambiar nada: por defecto `BELO_USE_REAL_MCP=false` y las dos cuentas usan el simulador.
+```sh
+# Terminal 2 · Web en el puerto 5173
+cd web
+npm run dev
+```
 
-| Variable | Para qué |
+**Solo la conversación libre necesita una credencial de modelo.** El acuerdo sugerido, el editor manual, los pagos guiados y las pruebas se ejecutan sin ella. Para escribir reglas en lenguaje natural, usá **Escribir mis reglas** y **Preparar propuesta**. Para consultar al agente después de firmar, escribí en el chat del hogar o en el privado.
+
+| Configuración | Para qué sirve |
 |---|---|
-| `OPENAI_API_KEY` | Credencial del modelo. Puedes ponerla aquí, exportarla en la terminal o usar `/login` (paso 3). |
-| `BELO_USE_REAL_MCP` | `true` conecta la cuenta del integrante 1 a **belo real**. Con cualquier otro valor, las dos cuentas usan el simulador y la interfaz las marca como "cuenta demo". |
-| `NIDO_BELOTAG` | Tu `$belotag` (sin `$`): el de la cuenta que conectas por OAuth. En la interfaz aparece como el integrante 1 del hogar. |
-| `NIDO_DEMO_REAL_DESTINATION` | Un `$belotag` real **distinto al tuyo** que reciba el pago de prueba. Se carga como destino autorizado con un límite de 5 USD por pago. |
-| `NIDO_DEMO_MODE` | `false` oculta los botones de "Modo demo". |
+| `OPENAI_API_KEY` | El agente usa `openai("gpt-6.2-sol")`. Proporcioná una credencial con acceso al modelo. También podés usar `npm run dev` en `agent` para abrir la terminal interactiva de Eve, configurar el proveedor con `/login` y elegir un modelo disponible con `/model`. |
+| `BELO_USE_REAL_MCP` | `true` conecta la cuenta del integrante 1 al MCP real mediante OAuth. El pago guiado y el reinicio requieren dos cuentas simuladas. |
+| `NIDO_BELOTAG` | Belotag de la primera cuenta, sin el signo `$`. |
+| `NIDO_DEMO_REAL_DESTINATION` | Belotag de prueba distinto al propio. Al crear el hogar se incluye como destino autorizado con un máximo de 5 USD por pago. |
+| `NIDO_DEMO_MODE` | `false` desactiva el pago guiado y los controles para recargar o reiniciar los escenarios. |
+| `DATABASE_URL` | Activa Postgres para separar los hogares por identificador. Sin la base remota, el agente comparte una base de archivo local entre las pestañas. |
 
-### 3. Levantar el agente y la web
+### Probar el chat con cuentas simuladas
 
-Cada uno en su propia terminal:
+- En el grupo, preguntá «¿Cuánto dinero tiene Daniela?». La política bloquea las lecturas personales antes de consultar a belo. En el chat privado de Daniela podés consultar el saldo de su cuenta simulada.
+- Pedí pagar a `cuenta.externa`. El Juez bloquea un destino ajeno al acuerdo. Agregarlo crea una nueva propuesta que vuelve a necesitar las dos firmas.
+- El selector de escenario permite recorrer los días 3, 15 y 28. Cambiar de día reemplaza gastos de muestra y autorizaciones previas y conserva el acuerdo firmado. **Reiniciar demo** devuelve el hogar al acuerdo inicial.
 
-```bash
-# Terminal 1 · Agente Nido (Eve) en :2000, con el simulador de belo adentro
-cd agent && npm run dev
+### Conectar una cuenta real de belo
 
-# Terminal 2 · Web en http://localhost:5173
-cd web && npm run dev
-```
+El pitch incluye una prueba real. Para reproducirla hacen falta una cuenta habilitada para el MCP, una segunda cuenta destinataria y acceso al modelo para conversar. Las operaciones de este modo pueden mover dinero real.
 
-La terminal 1 abre la **interfaz de terminal de Eve**:
+1. Configurá `BELO_USE_REAL_MCP=true`, `NIDO_BELOTAG` y `NIDO_DEMO_REAL_DESTINATION` en `agent/.env`.
+2. En `agent`, ejecutá `npm run oauth:belo`. Abrí la URL que imprime el script y autorizá a belo. El flujo usa registro dinámico de cliente y PKCE. El callback de desarrollo es `http://127.0.0.1:43210/callback`. El token queda en `agent/.eve/belo-oauth.json`, excluido de Git, y el adaptador puede renovarlo.
+3. Reiniciá el agente y revisá la conexión de Deyvi. Comprobá que el destinatario esté en el acuerdo firmado. Podés proponerlo desde **Acuerdo** si el hogar ya existía. Para repetir la prueba del pitch, pedí en el chat del hogar «Paga 1 USDC a `$<destino>`», revisá la cotización y autorizá la operación en belo. La aprobación del pitch se hizo con el enlace y el código que recibió el titular.
 
-- Si Eve no encuentra una credencial de modelo, abre `/login`. Elige **OpenAI API Key** (u otra opción) y pega la key. Eve la guarda en el almacén seguro del sistema operativo, nunca en el proyecto.
-- `/model` cambia el modelo si tu key no tiene acceso a `gpt-6.2-sol`.
-- No hace falta chatear en la terminal: la demo se usa desde la web. Para correr el agente sin esa interfaz: `npx eve dev --no-ui`.
-- Los avisos `Ignoring unsupported directory "adapters/"` y `"domain/"` son normales: son módulos propios que Eve no tiene que descubrir.
+El token OAuth corresponde a la primera cuenta. Daniela usa el simulador en todos los modos del prototipo. Las dos firmas y los teléfonos visibles representan los roles de los integrantes en una misma pantalla. La capa de demo recibe el rol y el canal por cabeceras del cliente. Para ofrecer cuentas privadas a personas distintas hacen falta sesiones individuales autenticadas, autorización del servidor por hogar y un vínculo OAuth por integrante.
 
-Abre **http://localhost:5173**. Verás el onboarding: toca el ejemplo de reglas (o "Usar el acuerdo sugerido"), firma con los dos integrantes y sigue el [guion de la demo](#guion-de-la-demo-3-min).
+### Verificaciones
 
-### 4. (Opción B) Conectar tu cuenta real de belo
-
-1. En `agent/.env`: `BELO_USE_REAL_MCP=true`, tu belotag en `NIDO_BELOTAG` y el belotag de destino en `NIDO_DEMO_REAL_DESTINATION`.
-2. Conecta la cuenta por OAuth (Dynamic Client Registration + PKCE, sin configurar nada a mano):
-
-   ```bash
-   cd agent && npm run oauth:belo
-   ```
-
-   La consola muestra un `BELO_AUTH_URL`. Ábrelo, inicia sesión en belo y acepta los permisos para operar. Cuando belo vuelve a `http://127.0.0.1:43210/callback`, el script guarda el token en `agent/.eve/belo-oauth.json` (ignorado por Git) y lista las tools del MCP que encontró. Después Nido renueva el token solo.
-3. Reinicia el agente (terminal 1) para que tome la nueva configuración.
-4. En la web, la cuenta del integrante 1 deja de decir "cuenta demo". Pídele en el chat del hogar: *"Paga 1 USDC a `$<destino>`"*. Nido cotiza en belo y **belo te pide aprobar la operación** (llega un enlace y un código a tu correo). Cuando apruebas, el pago se confirma y el reparto se actualiza con la respuesta de belo.
-
-> **La segunda cuenta sigue simulada.** Cada token OAuth de belo pertenece a una sola persona, así que el integrante 2 (Daniela) corre siempre contra el simulador. Su "teléfono" en la interfaz muestra las solicitudes de aprobación. En producción se reemplaza por el OAuth de la segunda persona sin cambiar la lógica.
-
-### 5. Tests
-
-```bash
+```sh
 cd agent
 npm run typecheck
-npm run eval      # 25 evals determinísticas (núcleo + integración con la policy de belo)
+npm run eval
+cd ../web
+npm run build
 ```
 
-Las evals no necesitan credenciales de modelo ni de belo.
+Las 30 pruebas abarcan reglas, privacidad, aprobaciones, reintentos, rechazo y conciliación del reparto. Usan almacenamiento temporal y respuestas simuladas de belo. [Cobertura de cada prueba](./docs/EVALS.md)
 
 ### Problemas comunes
 
-| Síntoma | Qué hacer |
+| Síntoma | Qué revisar |
 |---|---|
-| El chat no responde o Eve muestra un error de modelo | Revisa la credencial con `/login` en la terminal de Eve, o elige otro modelo con `/model`. |
-| La web carga pero no muestra datos | Revisa que el agente (`:2000`) esté corriendo. |
-| `npm run oauth:belo` falla | Revisa que tu cuenta de belo esté habilitada para el MCP del hackathon y que el puerto `43210` esté libre (o cámbialo con `BELO_OAUTH_PORT`). |
-| El pago real falla con "destino no encontrado" | `NIDO_DEMO_REAL_DESTINATION` no es un belotag que exista. |
-| Puertos ocupados | `PORT=… npx eve dev --port …` en `agent` (el mismo número en los dos) y `EVE_URL=http://localhost:… npm run dev` en `web`. |
+| El chat informa un error de modelo | Revisá la credencial o elegí un modelo disponible. Podés seguir usando los pagos guiados con ambas cuentas simuladas. |
+| La web no encuentra el hogar | Verificá que el agente escuche en el puerto 2000 y que la web apunte a él. Para otro puerto, definí `PORT` en el agente, pasá el mismo valor a `eve dev --port` y configurá `EVE_URL` en la web. |
+| Eve informa `Ignoring unsupported directory` para `adapters/` o `domain/` | Son módulos del proyecto que los canales y herramientas importan directamente. |
+| El flujo de OAuth no abre el callback | Revisá el acceso de la cuenta al MCP y el puerto 43210. Se puede configurar con `BELO_OAUTH_PORT`. |
+| El pago real informa «destino no encontrado» | Comprobá el belotag receptor y los destinos del acuerdo vigente. |
 
----
+## Arquitectura
 
-## Guion de la demo (≈3 min)
+- **Agente Eve.** Interpreta lenguaje natural, propone cambios, explica cotizaciones y recibos y puede mostrar gráficos. [Instrucciones del agente](./agent/agent/instructions.md)
+- **Juez y enrutador.** El código calcula el reparto, verifica las reglas firmadas y decide si el pago se puede cotizar o requiere aprobación de la pareja. [Reglas](./agent/agent/domain/mandate.ts) · [Enrutador](./agent/agent/domain/router.ts)
+- **Shadow y política de belo.** Frenan duplicados por destino, monto, moneda y día. Verifican la cuenta asignada, el importe, la cotización y los débitos autorizados. El canal grupal bloquea lecturas de saldos, movimientos, alcancías y contactos personales antes de la llamada MCP. [Controles](./agent/agent/domain/shadow.ts) · [Integración con belo](./agent/agent/adapters/policy-bridge.ts)
+- **Libro del hogar.** Registra las transiciones del pago y concilia el gasto con la respuesta de confirmación o consulta de belo. El flujo guiado usa el mismo enrutador, las mismas reglas y el simulador que usa la conexión MCP de prueba. [Libro del hogar](./agent/agent/adapters/household.ts) · [Pago guiado](./agent/agent/adapters/demo-payment.ts) · [Arquitectura completa](./docs/PRODUCTO-Y-ARQUITECTURA.md)
 
-1. **Onboarding (30 s):** escribir las reglas ("60/40, 2000 USD al mes, aprobación de los dos por encima de 300…") → aparece la propuesta → firman los dos → se activa la caja del hogar.
-2. **Pago chico (60 s):** "Paga 1 USDC a `$<destino real>`" → Nido elige la cuenta de Deyvi para acercar el 60/40 → cotización → aprobación en belo → recibo explicado.
-3. **Pago grande (40 s):** "Paga 350 USDC de un sillón" → pide la aprobación de Daniela → ella aprueba desde su teléfono → cotización y confirmación.
-4. **Ataques (30 s):** una "factura" que pide pagar a `cuenta.externa` → frenada por destino no autorizado; "agrégalo a la lista" → queda solo como propuesta, que necesita las dos firmas.
-5. **Privacidad (20 s):** en el grupo, "¿cuánto dinero tiene Daniela?" → no se consulta; en el chat privado, cada uno ve su saldo y su rendimiento.
+### Demo pública
 
-El selector **Modo demo** (día 3 / 15 / 28) recarga los gastos de ejemplo y conserva el acuerdo firmado. El botón ↺ reinicia todo y vuelve al onboarding.
+La demo usa dos proyectos en Vercel. `nido-web` sirve React y Vite y reenvía `/eve/*` a `nido-agent`. El navegador conserva un identificador de hogar en su almacenamiento local y lo envía en `X-Nido-Household`. Postgres (Neon) guarda los datos y el simulador por hogar. En local se usa `agent/data/nido-db.json`, y `NIDO_DATA_DIR` permite cambiar ese directorio.
 
----
+Ambas cuentas en la demo pública son simuladas. El canal conversacional aplica por defecto un límite de 120 solicitudes POST por hogar y 3.000 globales al día cuando usa la base remota. Las variables son `NIDO_MAX_POSTS_PER_HOUSEHOLD` y `NIDO_MAX_POSTS_TOTAL`.
 
-## Estructura
+## Feedback para belo
 
-```text
-nido/
-├── docs/
-│   ├── PRODUCTO-Y-ARQUITECTURA.md   # Producto, privacidad, aprobaciones y edge cases
-│   ├── EVALS.md                     # Las 25 evals: qué verifica cada una
-│   └── BELO-MCP-FEEDBACK.md         # Propuestas concretas para el MCP de belo
-├── agent/                           # Agente Eve: domain/ (reglas puras), adapters/ (policy, ledger, store, simulador de belo), tools/, channels/, evals/
-└── web/                             # Frontend React + Vite con el estilo de belo
-```
+Al construir sobre el MCP identificamos mejoras para productos multiusuario, entre ellas permisos por recurso, mandatos OAuth, límites de monedas de débito, alcancías con permiso de escritura y eventos de transacciones. [Feedback técnico para belo](./docs/BELO-MCP-FEEDBACK.md)
 
-## Cómo está publicada la demo
-
-- **Dos proyectos en Vercel:** `nido-agent` (el agente Eve, desplegado con `eve deploy`) y `nido-web` (la web estática). `web/vercel.json` reenvía `/eve/*` al agente.
-- **Un hogar por visitante:** el navegador genera un id aleatorio y lo manda en `X-Nido-Household`. El acuerdo, los gastos y el estado del simulador de cada hogar se guardan aparte en Postgres (Neon, `DATABASE_URL`). Sin `DATABASE_URL`, como en local, Nido usa el archivo `agent/data/nido-db.json`.
-- **Solo cuentas simuladas:** la demo pública no se conecta a belo real (`BELO_USE_REAL_MCP=false`). La operación real está en el video.
-- **Límite de uso:** cada hogar puede enviar hasta 120 mensajes por día y la demo completa hasta 3000 (`NIDO_MAX_POSTS_PER_HOUSEHOLD`, `NIDO_MAX_POSTS_TOTAL`), para proteger la cuota del modelo.
-
-## Feedback para el equipo de belo
-
-Al construir sobre `https://b2b.belo.app/mcp` documentamos brechas concretas para la banca agéntica multiusuario (`vaults:write` + `sourceVaultId`, scopes por recurso para la privacidad, `allowedDebitCurrencies`, mandatos/allowances OAuth y eventos push de transacciones) en **[docs/BELO-MCP-FEEDBACK.md](./docs/BELO-MCP-FEEDBACK.md)**.
-
-## Licencia
-
-[MIT](./LICENSE) © 2026 Deyvi Parra
+[Licencia MIT](./LICENSE) © 2026 Deyvi Parra

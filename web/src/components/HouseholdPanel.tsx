@@ -1,180 +1,74 @@
-import { Eye, EyeOff, ArrowUpRight, ShieldAlert, Clock } from "lucide-react";
 import { useState } from "react";
+import { ArrowRight, ArrowRightLeft, ChevronDown, Eye, EyeOff, House, ReceiptText, ShoppingBasket, Sofa, Wallet, Zap } from "lucide-react";
 import { DraftCard } from "./DraftCard";
 import { MEMBERS, type DashboardState, type MemberId } from "../types";
 
 interface Props {
   state: DashboardState;
   onUpdated: (next: DashboardState) => void;
-  onSettleNow?: (from: MemberId, to: MemberId, amountUsd: number) => void;
+  onSettleNow: (from: MemberId, to: MemberId, amountUsd: number) => void;
 }
 
 const STATE_LABEL: Record<string, string> = {
-  CONFIRMADO: "pagado",
-  ESPERANDO_PAREJA: "espera OK de la pareja",
-  COTIZADO: "listo para confirmar",
-  ESPERANDO_BELO: "espera aprobación en belo",
-  PENDIENTE: "en proceso en belo",
-  DESCONOCIDO: "estado incierto",
-  RECHAZADO: "rechazado",
-  BLOQUEADO: "frenado por el acuerdo",
-  PROPUESTO: "propuesto",
+  CONFIRMADO: "Pagado", ESPERANDO_PAREJA: "Espera a la pareja", COTIZADO: "Cotizado",
+  ESPERANDO_BELO: "Espera a belo", PENDIENTE: "En proceso", DESCONOCIDO: "Por verificar",
+  RECHAZADO: "Rechazado", BLOQUEADO: "Bloqueado", PROPUESTO: "Propuesto",
 };
-
-function cycleDay(cycleStartedAt: string): number {
-  return Math.max(1, Math.floor((Date.now() - Date.parse(cycleStartedAt)) / 86_400_000) + 1);
-}
+const money = new Intl.NumberFormat("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const date = new Intl.DateTimeFormat("es-AR", { day: "numeric", month: "short" });
+const categories = { súper: ShoppingBasket, vivienda: House, servicios: Zap, hogar: Sofa };
 
 export function HouseholdPanel({ state, onUpdated, onSettleNow }: Props) {
-  const [hideAmounts, setHideAmounts] = useState(false);
+  const [hidden, setHidden] = useState(false);
+  const [more, setMore] = useState(false);
   const { mandate, split, budgets, expenses, beloMode } = state;
-  const fmt = (n: number) => (hideAmounts ? "••••" : `$${n.toFixed(2)}`);
-  const color: Record<MemberId, string> = { deyvi: "var(--belo-mint)", daniela: "#b6a6ff" };
-
+  const fmt = (n: number) => hidden ? "••••" : money.format(n);
+  const used = Math.round(split.totalSpentUsd / mandate.householdBudgetUsd * 100);
+  const settlement = split.settlement;
   return (
-    <aside className="col-scroll">
+    <aside className="household-panel" aria-label="Resumen del hogar">
       {state.draft && <DraftCard state={state} onUpdated={onUpdated} />}
-
-      <section className="belo-hero-card card-pad">
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-          <span className="belo-overline" style={{ color: "#c6f6e2" }}>
-            CAJA DEL HOGAR · {mandate.status === "active" ? "ACTIVA" : "EN PAUSA"}
-          </span>
-          <button
-            className="btn-ghost"
-            style={{ padding: "5px 8px" }}
-            onClick={() => setHideAmounts((v) => !v)}
-            title="Ocultar / mostrar montos"
-            aria-label="Ocultar o mostrar montos"
-          >
-            {hideAmounts ? <EyeOff size={15} /> : <Eye size={15} />}
-          </button>
+      <section className="spending-card" aria-labelledby="spending-title">
+        <div className="spending-title"><h2 id="spending-title"><Wallet size={17} /> Gastado este ciclo</h2>
+          <button className="eye-button" type="button" aria-pressed={hidden} aria-label={hidden ? "Mostrar montos del resumen" : "Ocultar montos del resumen"} onClick={() => setHidden(!hidden)}>{hidden ? <EyeOff size={17}/> : <Eye size={17}/>}</button>
         </div>
-
-        <div style={{ marginTop: 10 }}>
-          <div style={{ fontSize: 13, color: "#c6f6e2" }}>Gastado en el ciclo (día {cycleDay(mandate.cycleStartedAt)})</div>
-          <div className="belo-num" style={{ fontSize: 34, fontWeight: 800, letterSpacing: "-0.03em", marginTop: 2 }}>
-            {fmt(split.totalSpentUsd)} <span style={{ fontSize: 15, fontWeight: 600, opacity: 0.85 }}>{mandate.baseCurrency}</span>
-          </div>
-          <div style={{ fontSize: 12, color: "#c6f6e2", marginTop: 2 }}>
-            de {hideAmounts ? "••••" : `${mandate.householdBudgetUsd} USD`} de presupuesto mensual
-          </div>
-        </div>
-
-        <div style={{ display: "flex", gap: 8, marginTop: 12, flexWrap: "wrap" }}>
-          <span className="belo-pill-yield" style={{ background: "rgba(198, 246, 226, 0.92)", color: "#0b1410" }}>
-            Reparto acordado {split.deyviTargetPercent}/{split.danielaTargetPercent}
-          </span>
-        </div>
-
-        <div className="split-bar" role="img" aria-label={`Reparto real ${split.deyviActualPercent}/${split.danielaActualPercent}`}>
-          <div className="split-deyvi" style={{ width: `${split.deyviActualPercent}%` }} />
-          <div className="split-daniela" style={{ width: `${split.danielaActualPercent}%` }} />
-        </div>
-
-        <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12 }}>
-          {MEMBERS.map((m) => (
-            <span key={m}>
-              <span style={{ color: color[m], fontWeight: 600 }}>${mandate.members[m].belotag}</span>{" "}
-              <strong className="belo-num">{m === "deyvi" ? split.deyviActualPercent : split.danielaActualPercent}%</strong> (
-              {fmt(m === "deyvi" ? split.deyviSpentUsd : split.danielaSpentUsd)})
-            </span>
-          ))}
-        </div>
+        <p className="spending-total">{fmt(split.totalSpentUsd)} <span>USD</span></p>
+        <div className="budget-track" aria-hidden="true"><i style={{ width: `${Math.min(100, Math.max(0, used))}%` }} /></div>
+        <div className="spending-caption"><span>de {fmt(mandate.householdBudgetUsd)} USD</span><strong>{used}% usado</strong></div>
       </section>
 
-      <div>
-        <div className="belo-overline" style={{ margin: "2px 4px 8px" }}>
-          CUPOS DEL CICLO
-        </div>
-        <div className="list-group">
-          {MEMBERS.map((m) => (
-            <div className="list-row" key={m}>
-              <div>
-                <div style={{ fontWeight: 600, fontSize: 14 }}>
-                  {mandate.members[m].displayName} · <span style={{ color: color[m] }}>${mandate.members[m].belotag}</span>
-                </div>
-                <div style={{ fontSize: 12, color: "var(--belo-text-secondary)" }}>
-                  Cupo {fmt(budgets[m].monthlyBudgetUsd)} ·{" "}
-                  <span className={`badge ${beloMode[m] === "real" ? "badge-ok" : "badge-warn"}`} style={{ padding: "1px 6px" }}>
-                    {beloMode[m] === "real" ? "belo real" : "cuenta demo"}
-                  </span>
-                </div>
-              </div>
-              <div style={{ textAlign: "right" }}>
-                <div className="belo-num" style={{ fontWeight: 700, color: color[m] }}>
-                  {fmt(budgets[m].remainingUsd)}
-                </div>
-                <div style={{ fontSize: 11, color: "var(--belo-text-muted)" }}>le queda</div>
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
+      <section className="allocation-section">
+        <div className="section-title"><h2>Aportes del hogar</h2><span>Meta {split.deyviTargetPercent}/{split.danielaTargetPercent}</span></div>
+        <div className="allocation-track" aria-hidden="true"><i style={{ width: `${Math.min(100, Math.max(0, split.deyviActualPercent))}%` }} /></div>
+        {MEMBERS.map(member => {
+          const person = mandate.members[member];
+          const share = member === "deyvi" ? split.deyviActualPercent : split.danielaActualPercent;
+          return <details className={`member-line member-${member}`} key={member}><summary>
+            <span className="member-avatar" aria-hidden="true">{person.displayName.slice(0, 1)}</span>
+            <span className="member-text"><strong>{person.displayName}</strong><small>${person.belotag}</small></span>
+            <span className="member-numbers"><strong>{fmt(budgets[member].spentUsd)} USD</strong><small>{share}% del gasto</small></span>
+            <ChevronDown size={14} className="reveal-icon"/>
+          </summary><div className="member-detail"><span>{beloMode[member] === "real" ? "Cuenta de belo" : "Cuenta simulada"}</span><span>Cupo mensual <strong>{fmt(budgets[member].monthlyBudgetUsd)} USD</strong></span><span>Cupo disponible <strong>{fmt(budgets[member].remainingUsd)} USD</strong></span></div></details>;
+        })}
+      </section>
 
-      {split.settlement && (
-        <div className="belo-card card-pad">
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10 }}>
-            <div>
-              <div className="belo-overline">AJUSTE DE CIERRE</div>
-              <div style={{ fontSize: 13, marginTop: 4 }}>
-                <strong>${mandate.members[split.settlement.from].belotag}</strong> →{" "}
-                <strong>${mandate.members[split.settlement.to].belotag}</strong>
-              </div>
-              <div style={{ fontSize: 12, color: "var(--belo-text-secondary)", lineHeight: 1.4 }}>
-                Lo que el enrutador no llegó a compensar en el ciclo. Por $belotag, sin comisión.
-              </div>
-            </div>
-            <div className="belo-num" style={{ fontWeight: 700, color: "var(--belo-mint)", fontSize: 15 }}>
-              {fmt(split.settlement.amountUsd)}
-            </div>
-          </div>
-          {onSettleNow && mandate.status === "active" && (
-            <button
-              type="button"
-              className="belo-btn-primary"
-              style={{ width: "100%", height: 36, fontSize: 13, marginTop: 10 }}
-              onClick={() => onSettleNow(split.settlement!.from, split.settlement!.to, split.settlement!.amountUsd)}
-            >
-              Hacer el ajuste ahora
-            </button>
-          )}
-        </div>
-      )}
-
-      <div>
-        <div className="belo-overline" style={{ margin: "2px 4px 8px" }}>
-          MOVIMIENTOS DEL HOGAR
-        </div>
-        <div className="list-group">
-          {expenses.slice(0, 10).map((e) => (
-            <div className="list-row" key={e.id}>
-              <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
-                <div className="icon-circle">
-                  {e.state === "BLOQUEADO" || e.state === "RECHAZADO" ? (
-                    <ShieldAlert size={16} color="var(--belo-danger)" />
-                  ) : e.state === "CONFIRMADO" ? (
-                    <ArrowUpRight size={16} />
-                  ) : (
-                    <Clock size={16} color="var(--belo-warning)" />
-                  )}
-                </div>
-                <div style={{ minWidth: 0 }}>
-                  <div style={{ fontSize: 13, fontWeight: 600, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-                    {e.concept}
-                  </div>
-                  <div style={{ fontSize: 11, color: "var(--belo-text-secondary)" }}>
-                    ${mandate.members[e.payer].belotag} · {STATE_LABEL[e.state] ?? e.state}
-                  </div>
-                </div>
-              </div>
-              <div className="belo-num" style={{ fontSize: 13, fontWeight: 700, flexShrink: 0 }}>
-                {hideAmounts ? "••" : `${e.amount} ${e.currency}`}
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
+      {settlement && <details className="settlement-detail"><summary><ArrowRightLeft size={17} /><strong>Ajuste de cierre</strong><span>{fmt(settlement.amountUsd)} USD</span><ChevronDown className="reveal-icon" size={14}/></summary>
+        <div><p>{mandate.members[settlement.from].displayName} le transfiere {fmt(settlement.amountUsd)} USD a {mandate.members[settlement.to].displayName} para llegar al reparto acordado.</p>
+          {mandate.status === "active" && <button type="button" className="inline-action" onClick={() => onSettleNow(settlement.from, settlement.to, settlement.amountUsd)}>Pedir el ajuste a Nido <ArrowRight size={14}/></button>}</div>
+      </details>}
+      <section className="movements-section">
+        <div className="section-title"><h2>Movimientos</h2></div>
+        {expenses.length === 0 && <p className="empty-movements">Los pagos de este hogar aparecerán acá.</p>}
+        {expenses.slice(0, more ? expenses.length : 4).map(e => {
+          const Icon = categories[e.category as keyof typeof categories] ?? ReceiptText;
+          return <details key={e.id} className="expense-detail"><summary>
+            <span className="activity-icon"><Icon size={16}/></span>
+            <span className="member-text"><strong>{e.concept}</strong><small>{date.format(new Date(e.createdAt))} · {mandate.members[e.payer].displayName}</small></span>
+            <span className="member-numbers"><strong>{fmt(Number(e.amount))} {e.currency}</strong><small data-state={e.state}>{STATE_LABEL[e.state] ?? e.state}</small></span>
+          </summary><div className="expense-body"><strong>{e.recipientLabel}</strong><span>{e.addressType === "BELOTAG" ? "$" : ""}{e.destination}</span>{e.reason && <p>{hidden ? "Mostrá los montos para leer el detalle del movimiento." : e.reason}</p>}</div></details>;
+        })}
+        {expenses.length > 4 && <button type="button" className="inline-action more-movements" onClick={() => setMore(!more)} aria-expanded={more}>{more ? "Ver menos" : "Ver más movimientos"}<ChevronDown size={14}/></button>}
+      </section>
     </aside>
   );
 }

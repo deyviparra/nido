@@ -8,7 +8,8 @@ import {
   filterVaultsForChannel,
 } from "../domain/privacy.js";
 import { auditPreviewDebits } from "../domain/shadow.js";
-import { appendAudit, readDb, withHousehold } from "./store.js";
+import { appendAudit, mutateDb, readDb, withHousehold } from "./store.js";
+import { transitionExpense } from "../domain/state-machine.js";
 import { hasRemoteStore, kvGet, kvSet, normalizeHouseholdId } from "./kv.js";
 import { observeBeloStatus, registerPreview } from "./household.js";
 
@@ -117,6 +118,13 @@ function deny(
   return { type: "denied", reason };
 }
 
+function invalidateUnsentExpense(expense: ExpenseRecord, reason: string): void {
+  mutateDb(db => {
+    const index = db.expenses.findIndex(e => e.id === expense.id && e.state === "COTIZADO");
+    if (index >= 0) db.expenses[index] = transitionExpense(db.expenses[index], "BLOQUEADO", reason);
+  });
+}
+
 /**
  * Política de aprobación determinística (JUEZ + SHADOW) aplicada a cada conexión belo MCP.
  */
@@ -134,7 +142,7 @@ export function createBeloApprovalPolicy(accountId: MemberId): ApprovalPolicy {
   };
 }
 
-function evaluateBeloCall(
+export function evaluateBeloCall(
   accountId: MemberId,
   call: CallContext,
   toolName: string,
@@ -206,8 +214,12 @@ function evaluateBeloCall(
         destination,
         partnerAlreadyApproved: Boolean(expense.partnerApprovedBy),
       });
-      if (decision.verdict === "BLOQUEADO") return deny(caller, "JUEZ", decision.code, decision.reason);
+      if (decision.verdict === "BLOQUEADO") {
+        invalidateUnsentExpense(expense, decision.reason);
+        return deny(caller, "JUEZ", decision.code, decision.reason);
+      }
       if (decision.verdict === "ESPERANDO_PAREJA") {
+        invalidateUnsentExpense(expense, decision.reason);
         appendAudit({
           actor: "JUEZ",
           severity: "warn",
@@ -239,7 +251,7 @@ function evaluateBeloCall(
         );
       }
       const expense = db.expenses.find((e) => e.id === preview.expenseId);
-      if (!expense || expense.state !== "COTIZADO") {
+      if (!expense || expense.state !== "COTIZADO" || expense.beloTransactionId !== txId) {
         return deny(
           caller,
           "SHADOW",
@@ -249,6 +261,19 @@ function evaluateBeloCall(
       }
       if (preview.expiresAt && Date.parse(preview.expiresAt) < Date.now()) {
         return deny(caller, "SHADOW", "PREVIEW_EXPIRED", "La cotización venció. Pedí una nueva antes de confirmar.");
+      }
+      const current = evaluateExpenseMandate({
+        mandate: db.mandate,
+        expenses: db.expenses.filter(e => e.id !== expense.id),
+        payer: accountId,
+        amount: expense.amount,
+        currency: expense.currency,
+        destination: expense.destination,
+        partnerAlreadyApproved: Boolean(expense.partnerApprovedBy),
+      });
+      if (current.verdict !== "PERMITIDO") {
+        invalidateUnsentExpense(expense, current.reason);
+        return deny(caller, "JUEZ", "AGREEMENT_CHANGED", current.reason);
       }
       const debitAudit = auditPreviewDebits(db.mandate, preview);
       if (!debitAudit.ok) return deny(caller, "SHADOW", debitAudit.code ?? "SHADOW_BLOCK", debitAudit.reason!);

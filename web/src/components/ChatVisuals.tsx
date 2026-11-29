@@ -3,7 +3,8 @@ import { TrendingUp, ShieldCheck, ShieldAlert, Clock, ArrowUpRight, Wallet, PenT
 import type { EveToolPart } from "eve/react";
 import type { DashboardState, MemberId } from "../types";
 
-const CHART_COLORS = ["#33F0A8", "#6342FF", "#C6F6E2", "#FBBF24", "#60A5FA", "#F472B6"];
+const CHART_COLORS = ["#33F0A8", "#B6A5FF", "#C6F6E2", "#FBBF24", "#60A5FA", "#F472B6"];
+const numbers = new Intl.NumberFormat("es-AR", { maximumFractionDigits: 2 });
 
 interface ChartPayload {
   widget: "chart";
@@ -28,12 +29,11 @@ function ChartWidget({ payload }: { payload: ChartPayload }) {
     <div className="belo-card card-pad" style={{ width: "100%", maxWidth: 520, marginTop: 4 }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 10 }}>
         <div>
-          <div className="belo-overline">CAJA DEL HOGAR · ESTE CICLO</div>
           <div style={{ fontSize: 16, fontWeight: 700, marginTop: 2 }}>{payload.title}</div>
           {payload.subtitle && <div style={{ fontSize: 12, color: "var(--belo-text-secondary)", marginTop: 2 }}>{payload.subtitle}</div>}
         </div>
         <span className="badge badge-ok">
-          {payload.total.toFixed(2)} {payload.unit}
+          {numbers.format(payload.total)} {payload.unit}
         </span>
       </div>
 
@@ -46,13 +46,13 @@ function ChartWidget({ payload }: { payload: ChartPayload }) {
                   <Cell key={i} fill={CHART_COLORS[i % CHART_COLORS.length]} />
                 ))}
               </Pie>
-              <Tooltip contentStyle={tooltipStyle} formatter={(val) => [`${Number(val).toFixed(2)} ${payload.unit}`, "Monto"]} />
+              <Tooltip contentStyle={tooltipStyle} formatter={(val) => [`${numbers.format(Number(val))} ${payload.unit}`, "Monto"]} />
             </PieChart>
           ) : (
             <BarChart data={payload.data} margin={{ top: 6, right: 8, left: -12, bottom: 4 }}>
               <XAxis dataKey="label" tick={{ fill: "#a1a6a1", fontSize: 11 }} axisLine={{ stroke: "#2b2e2b" }} tickLine={false} />
               <YAxis tick={{ fill: "#a1a6a1", fontSize: 11 }} axisLine={false} tickLine={false} />
-              <Tooltip cursor={{ fill: "rgba(51, 240, 168, 0.06)" }} contentStyle={tooltipStyle} formatter={(val) => [`${Number(val).toFixed(2)} ${payload.unit}`, "Monto"]} />
+              <Tooltip cursor={{ fill: "rgba(51, 240, 168, 0.06)" }} contentStyle={tooltipStyle} formatter={(val) => [`${numbers.format(Number(val))} ${payload.unit}`, "Monto"]} />
               <Bar dataKey="value" radius={[8, 8, 0, 0]}>
                 {payload.data.map((_, i) => (
                   <Cell key={i} fill={CHART_COLORS[i % CHART_COLORS.length]} />
@@ -71,7 +71,7 @@ function ChartWidget({ payload }: { payload: ChartPayload }) {
           >
             <span style={{ width: 8, height: 8, borderRadius: 999, background: CHART_COLORS[i % CHART_COLORS.length] }} />
             <span style={{ color: "var(--belo-text-secondary)" }}>{d.label}:</span>
-            <strong className="belo-num">{d.value.toFixed(2)}</strong>
+            <strong className="belo-num">{numbers.format(d.value)} {payload.unit}</strong>
           </span>
         ))}
       </div>
@@ -105,14 +105,11 @@ function BeloBalanceCard({ data }: { data: Array<{ currencyCode: string; name?: 
   );
 }
 
-function findApprovalLink(o: Record<string, unknown>): string | null {
-  for (const key of ["approvalUrl", "approvalLink", "approval_url", "url", "link"]) {
-    const v = o[key];
-    if (typeof v === "string" && /^https:\/\//.test(v)) return v;
+function findApprovalLink(o: Record<string, unknown>): string | undefined {
+  const approval = o.approval && typeof o.approval === "object" ? o.approval as Record<string, unknown> : {};
+  for (const url of [o.approvalUrl, o.approvalLink, o.approval_url, approval.url, approval.link, approval.approvalUrl, approval.approvalLink]) {
+    if (typeof url === "string" && /^https:\/\//i.test(url)) return url;
   }
-  const approval = o.approval;
-  if (approval && typeof approval === "object") return findApprovalLink(approval as Record<string, unknown>);
-  return null;
 }
 
 function accountOf(partName: string): MemberId | null {
@@ -121,7 +118,7 @@ function accountOf(partName: string): MemberId | null {
   return null;
 }
 
-function BeloQuoteCard({ quote, account, state }: { quote: Record<string, unknown>; account: MemberId | null; state: DashboardState }) {
+function BeloQuoteCard({ quote, account, state, awaiting = false }: { quote: Record<string, unknown>; account: MemberId | null; state: DashboardState; awaiting?: boolean }) {
   const debits = Array.isArray(quote.debits) ? (quote.debits as Array<{ currency: string; amount: string }>) : [];
   const mode = account ? state.beloMode[account] : "demo";
   const link = findApprovalLink(quote);
@@ -129,7 +126,7 @@ function BeloQuoteCard({ quote, account, state }: { quote: Record<string, unknow
     <div className="belo-card card-pad" style={{ width: "100%", maxWidth: 460, borderColor: "rgba(51,240,168,0.35)", marginTop: 4 }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
         <span>
-          <span className="belo-overline" style={{ color: "var(--belo-mint)" }}>COTIZACIÓN BELO</span>
+          <span className="belo-overline" style={{ color: "var(--belo-mint)" }}>{awaiting ? "Autorización en belo" : "Cotización de belo"}</span>
           {account && <span className="belo-tag" style={{ fontSize: 12, marginLeft: 6 }}>${state.mandate.members[account].belotag}</span>}
         </span>
         <span className={`badge ${mode === "real" ? "badge-ok" : "badge-warn"}`}>
@@ -152,7 +149,7 @@ function BeloQuoteCard({ quote, account, state }: { quote: Record<string, unknow
           ))}
         </div>
       )}
-      {link && (
+      {link && mode === "real" && (
         <a className="belo-btn-primary" style={{ marginTop: 12, display: "inline-flex", textDecoration: "none" }} href={link} target="_blank" rel="noreferrer">
           Aprobar en belo
         </a>
@@ -227,22 +224,28 @@ function DraftProposedCard({ out }: { out: Record<string, unknown> }) {
   );
 }
 
-export function ToolPartVisual({ part, state, channel }: { part: EveToolPart; state: DashboardState; channel: "group" | "private" }) {
+export function ToolPartVisual({ part, state, channel, viewer }: { part: EveToolPart; state: DashboardState; channel: "group" | "private"; viewer: MemberId }) {
   const out = part.state === "streaming" ? undefined : part.output;
   const obj = out && typeof out === "object" ? (out as Record<string, unknown>) : null;
 
-  if (obj && obj.widget === "chart" && Array.isArray(obj.data)) {
+  if (part.name.endsWith("nido_render_chart") && obj?.widget === "chart" && typeof obj.title === "string" && typeof obj.total === "number" &&
+      Array.isArray(obj.data) && obj.data.every(d => d && typeof d.label === "string" && Number.isFinite(d.value))) {
     return <ChartWidget payload={obj as unknown as ChartPayload} />;
   }
   if (obj && obj.widget === "mandate_draft" && obj.ok === true) {
     return <DraftProposedCard out={obj} />;
   }
   // El saldo real solo se dibuja en el chat privado (en el grupo la lectura ni siquiera se ejecuta).
-  if (channel === "private" && part.name.endsWith("belo_get_balances") && obj && Array.isArray(obj.data)) {
+  if (channel === "private" && accountOf(part.name) === viewer && part.name.endsWith("belo_get_balances") && obj && Array.isArray(obj.data)) {
     return <BeloBalanceCard data={obj.data as Array<{ currencyCode: string; available: string; yield?: { rate?: string } }>} />;
   }
-  if (part.name.endsWith("belo_preview_transfer") && obj && typeof obj.id === "string") {
-    return <BeloQuoteCard quote={obj} account={accountOf(part.name)} state={state} />;
+  if (obj && (part.name.endsWith("belo_preview_transfer") || part.name.endsWith("belo_confirm_transfer"))) {
+    const tx = [obj, obj.transaction, obj.data].find((o): o is Record<string, unknown> =>
+      !!o && typeof o === "object" && "id" in o && typeof o.id === "string");
+    const awaiting = part.name.endsWith("belo_confirm_transfer");
+    if (tx && (!awaiting || (findApprovalLink(tx) && ["awaiting_approval", "requires_approval", "pending_approval"].includes(String(tx.status).toLowerCase())))) {
+      return <BeloQuoteCard quote={tx} account={accountOf(part.name)} state={state} awaiting={awaiting} />;
+    }
   }
   if (part.name.endsWith("nido_route_expense") && obj && typeof obj.verdict === "string") {
     return <RouteVerdictCard out={obj} state={state} />;

@@ -2,9 +2,9 @@ import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
 import { AsyncLocalStorage } from "node:async_hooks";
-import { hasRemoteStore, kvGet, kvSet } from "./kv.js";
+import { hasRemoteStore, kvGet, kvSet, withHouseholdTransaction } from "./kv.js";
 import type { AuditEntry, NidoDatabase, PreviewRecord } from "../domain/types.js";
-import { createInitialDatabase, createRealisticSeedExpenses, cycleStartFor, demoRealRecipient, type MonthPhase } from "../domain/seed.js";
+import { createInitialDatabase, createRealisticSeedExpenses, cycleStartFor, type MonthPhase } from "../domain/seed.js";
 
 const DATA_DIR = path.resolve(process.env.NIDO_DATA_DIR ?? path.join(process.cwd(), "data"));
 const DB_FILE = path.join(DATA_DIR, "nido-db.json");
@@ -35,18 +35,23 @@ export function currentHouseholdId(): string | undefined {
  * Corre `fn` con el hogar `householdId` cargado. Al terminar guarda los cambios.
  * Sin base remota (o sin id) no hace nada especial: Nido usa el archivo local.
  */
-export async function withHousehold<T>(householdId: string | undefined, fn: () => T | Promise<T>): Promise<T> {
+export async function withHousehold<T>(householdId: string | undefined, fn: () => T | Promise<T>, readOnly = false): Promise<T> {
   const existing = scopeStorage.getStore();
   if (!hasRemoteStore || !householdId || existing?.householdId === householdId) return await fn();
-  const stored = await kvGet<NidoDatabase>(`household:${householdId}`);
-  const scope: HouseholdScope = isCurrentDb(stored)
-    ? { householdId, db: stored, dirty: false }
-    : { householdId, db: createInitialDatabase(), dirty: true };
-  try {
-    return await scopeStorage.run(scope, fn);
-  } finally {
-    if (scope.dirty) await kvSet(`household:${householdId}`, scope.db);
+  const key = `household:${householdId}`;
+  if (readOnly) {
+    const stored = await kvGet<NidoDatabase>(key);
+    if (isCurrentDb(stored)) return scopeStorage.run({ householdId, db: stored, dirty: false }, fn);
   }
+  return withHouseholdTransaction(householdId, async () => {
+    const stored = await kvGet<NidoDatabase>(key);
+    const scope: HouseholdScope = isCurrentDb(stored)
+      ? { householdId, db: stored, dirty: false }
+      : { householdId, db: createInitialDatabase(), dirty: true };
+    const result = await scopeStorage.run(scope, fn);
+    if (scope.dirty) await kvSet(key, scope.db);
+    return result;
+  });
 }
 
 function persist(db: NidoDatabase): void {
@@ -104,11 +109,6 @@ export function resetDb(phase: MonthPhase = "end", options: { full?: boolean } =
     fresh.draft = prev.draft;
     // Los gastos de ejemplo siguen el reparto que firmaron
     fresh.expenses = createRealisticSeedExpenses(phase, Date.now(), prev.mandate.members.deyvi.sharePercent);
-    // Si se configuró un destino real después de firmar, lo sumamos sin pedir firmas de nuevo
-    const real = demoRealRecipient();
-    if (real && !fresh.mandate.whitelist.some((w) => w.id === real.id || w.address.toLowerCase() === real.address.toLowerCase())) {
-      fresh.mandate.whitelist = [real, ...fresh.mandate.whitelist];
-    }
     fresh.auditLog[0].detail = `Datos de demo recargados (escenario ${phase}). El acuerdo firmado se conserva.`;
   }
   if (!scopeStorage.getStore()) cachedDb = fresh;

@@ -11,8 +11,9 @@ import {
   signDraft,
 } from "../adapters/household.js";
 import { beloModeFor, isRealBelo } from "../adapters/belo-mode.js";
-import { withMockState } from "../adapters/mock-belo.js";
-import { normalizeHouseholdId } from "../adapters/kv.js";
+import { resetMockState, withMockState } from "../adapters/mock-belo.js";
+import { hasRemoteStore, normalizeHouseholdId } from "../adapters/kv.js";
+import { runDemoPayment, type DemoPaymentAction } from "../adapters/demo-payment.js";
 import { describeDraft } from "../domain/mandate-draft.js";
 import { computeSplitSnapshot } from "../domain/router.js";
 import type { MandateChanges, MemberId } from "../domain/types.js";
@@ -71,12 +72,12 @@ function buildDashboardPayload() {
       (e) => e.state === "ESPERANDO_PAREJA" || e.state === "ESPERANDO_BELO" || e.state === "PENDIENTE" || e.state === "DESCONOCIDO",
     ),
     expenses: db.expenses.slice(0, 30),
-    auditLog: db.auditLog.slice(0, 20),
+    auditLog: db.auditLog.filter(entry => entry.channel === "group").slice(0, 20),
   };
 }
 
 function isDemoMode(): boolean {
-  return process.env.NIDO_DEMO_MODE !== "false";
+  return process.env.NIDO_DEMO_MODE !== "false" && !isRealBelo();
 }
 
 /** Identidad del "teléfono" que hace el pedido (misma convención que el canal de chat). */
@@ -102,25 +103,52 @@ function withState(extra: Record<string, unknown> = {}, status = 200) {
 }
 
 /** Cada petición trabaja sobre el hogar del visitante (header X-Nido-Household). */
+async function runInHousehold(request: Request, handler: () => Promise<Response>) {
+  const household = normalizeHouseholdId(request.headers.get("x-nido-household"));
+  if (hasRemoteStore && !household) return Response.json({ ok: false, reason: "Falta el identificador del hogar." }, { status: 400 });
+  return withHousehold(household, handler, request.method === "GET");
+}
+
 function scoped(handler: (request: Request) => Promise<Response>) {
-  return (request: Request) => withHousehold(normalizeHouseholdId(request.headers.get("x-nido-household")), () => handler(request));
+  return (request: Request) => runInHousehold(request, () => handler(request));
+}
+
+function fromMember(handler: (request: Request, member: MemberId) => Promise<Response>) {
+  return async (request: Request) => {
+    const member = memberFromRequest(request);
+    return member ? runInHousehold(request, () => handler(request, member)) : unauthorized();
+  };
 }
 
 export default defineChannel({
   routes: [
     GET("/eve/v1/nido/state", scoped(async () => Response.json(buildDashboardPayload()))),
 
-    POST("/eve/v1/nido/mandate/toggle", scoped(async (request) => {
-      const member = memberFromRequest(request);
-      if (!member) return unauthorized();
-      const paused = readDb().mandate.status !== "paused";
+    POST("/eve/v1/nido/demo/payment", fromMember(async (request, member) => {
+      if (!isDemoMode()) {
+        return withState({ ok: false, reason: "El pago guiado requiere dos cuentas de demostración." }, 403);
+      }
+      const body = await readJson<{ action: string; scenario: string; expenseId: string }>(request);
+      let action: DemoPaymentAction;
+      if (body.action === "start" && (body.scenario === "groceries" || body.scenario === "furniture")) {
+        action = { action: "start", scenario: body.scenario };
+      } else if ((body.action === "quote" || body.action === "confirm") && typeof body.expenseId === "string") {
+        action = { action: body.action, expenseId: body.expenseId };
+      } else {
+        return withState({ ok: false, reason: "Elegí un pago o una cotización del recorrido." }, 400);
+      }
+      const result = await runDemoPayment(member, request.headers.get("x-nido-household"), action);
+      return withState(result, result.ok ? 200 : 409);
+    })),
+
+    POST("/eve/v1/nido/mandate/toggle", fromMember(async (request, member) => {
+      const body = await readJson<{ paused: boolean }>(request);
+      const paused = typeof body.paused === "boolean" ? body.paused : readDb().mandate.status !== "paused";
       const result = setMandatePaused({ by: member, paused, channel: "group" });
       return withState(result, result.ok ? 200 : 409);
     })),
 
-    POST("/eve/v1/nido/mandate/propose", scoped(async (request) => {
-      const member = memberFromRequest(request);
-      if (!member) return unauthorized();
+    POST("/eve/v1/nido/mandate/propose", fromMember(async (request, member) => {
       const body = await readJson<{ changes: MandateChanges; merge: boolean }>(request);
       const result = proposeMandateChanges({
         proposer: member,
@@ -131,23 +159,21 @@ export default defineChannel({
       return withState(result, result.ok ? 200 : 422);
     })),
 
-    POST("/eve/v1/nido/mandate/sign", scoped(async (request) => {
-      const member = memberFromRequest(request);
-      if (!member) return unauthorized();
+    POST("/eve/v1/nido/mandate/sign", fromMember(async (request, member) => {
       const body = await readJson<{ draftId: string }>(request);
       const result = signDraft({ signer: member, draftId: body.draftId });
       return withState(result, result.ok ? 200 : 409);
     })),
 
-    POST("/eve/v1/nido/mandate/discard", scoped(async (request) => {
-      const member = memberFromRequest(request);
-      if (!member) return unauthorized();
+    POST("/eve/v1/nido/mandate/discard", fromMember(async (request, member) => {
+      const body = await readJson<{ draftId: string }>(request);
+      if (body.draftId && body.draftId !== readDb().draft?.id) {
+        return withState({ ok: false, reason: "La propuesta cambió. Revisala antes de descartarla." }, 409);
+      }
       return withState({ ok: discardDraft(member) });
     })),
 
-    POST("/eve/v1/nido/expenses/decision", scoped(async (request) => {
-      const member = memberFromRequest(request);
-      if (!member) return unauthorized();
+    POST("/eve/v1/nido/expenses/decision", fromMember(async (request, member) => {
       const body = await readJson<{ expenseId: string; decision: "approve" | "reject" }>(request);
       if (!body.expenseId || (body.decision !== "approve" && body.decision !== "reject")) {
         return withState({ ok: false, reason: "Faltan expenseId o decision." }, 400);
@@ -188,10 +214,11 @@ export default defineChannel({
     })),
 
     POST("/eve/v1/nido/reset", scoped(async (request) => {
-      if (!isDemoMode()) return Response.json({ ok: false, error: "Reset deshabilitado fuera del modo demo." }, { status: 403 });
+      if (!isDemoMode()) return Response.json({ ok: false, reason: "El reinicio requiere dos cuentas de demostración." }, { status: 403 });
       const body = await readJson<{ phase: string; full: boolean }>(request);
       const phase = body.phase === "start" || body.phase === "mid" || body.phase === "end" ? body.phase : "end";
       resetDb(phase, { full: Boolean(body.full) });
+      await withMockState(request.headers.get("x-nido-household"), resetMockState);
       return Response.json(buildDashboardPayload());
     })),
   ],

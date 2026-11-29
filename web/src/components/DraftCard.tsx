@@ -1,116 +1,135 @@
-import { useState } from "react";
-import { CheckCircle2, PenTool, Smartphone, X } from "lucide-react";
+import { useRef, useState } from "react";
+import { Check, ChevronDown, FilePenLine, Loader2, LockKeyhole, PenLine, UsersRound, Wallet } from "lucide-react";
 import { nidoApi } from "../api";
 import { MEMBERS, type DashboardState, type MemberId } from "../types";
 
 interface Props {
   state: DashboardState;
   onUpdated: (next: DashboardState) => void;
-  /** En el onboarding mostramos un título más explicativo. */
   variant?: "onboarding" | "dashboard";
 }
 
-/**
- * Tarjeta del acuerdo: muestra la propuesta pendiente y junta la firma de los dos.
- * Cada botón firma "desde el teléfono" de ese integrante (en la demo, los dos teléfonos están en pantalla).
- */
+const number = new Intl.NumberFormat("es-CO", { maximumFractionDigits: 2 });
+const usd = (value: number) => `${number.format(value)} USD`;
+
+export function AgreementTerms({ state }: { state: DashboardState }) {
+  const { mandate, draft } = state;
+  const changes = draft?.changes ?? {};
+  const share = changes.deyviSharePercent ?? mandate.members.deyvi.sharePercent;
+  const cap = changes.hardMaxPerOpUsd ?? mandate.hardMaxPerOpUsd;
+  const recipients = [
+    ...mandate.whitelist.filter((r) => !changes.removeRecipientIds?.includes(r.id)),
+    ...(changes.addRecipients ?? []),
+  ];
+  return (
+    <div className="agree-terms">
+      <div className="agree-split">
+        {MEMBERS.map((id) => (
+          <div key={id} className="agree-member">
+            <span>{mandate.members[id].displayName}</span>
+            <strong>{id === "deyvi" ? share : 100 - share}<small>%</small></strong>
+          </div>
+        ))}
+      </div>
+      <div className="agree-meter" aria-hidden="true">
+        <span style={{ width: `${share}%` }} />
+      </div>
+      <dl className="agree-rules">
+        <div><dt><Wallet /> Presupuesto mensual</dt><dd>{usd(changes.householdBudgetUsd ?? mandate.householdBudgetUsd)}</dd></div>
+        <div><dt><UsersRound /> Aprobación de ambos</dt><dd>Más de {usd(changes.partnerApprovalThresholdUsd ?? mandate.partnerApprovalThresholdUsd)}</dd></div>
+        <div><dt><LockKeyhole /> Límite general por pago</dt><dd>{usd(cap)}</dd></div>
+      </dl>
+      <details className="agree-destinations">
+        <summary><span>Destinos autorizados ({recipients.length})</span><ChevronDown size={15} /></summary>
+        <ul>
+          {recipients.map((r) => (
+            <li key={r.address}>
+              <div><strong>{r.label}</strong><small>{r.addressType === "BELOTAG" || !r.addressType ? "$" : ""}{r.address.replace(/^[$@]/, "")}</small></div>
+              <span>Hasta {usd(r.maxPerOpUsd ?? cap)}</span>
+            </li>
+          ))}
+          {!recipients.length && <li>Agreguen un destino para habilitar pagos del hogar.</li>}
+        </ul>
+      </details>
+    </div>
+  );
+}
+
+/** Ambas firmas corresponden a la misma versión de la propuesta. */
 export function DraftCard({ state, onUpdated, variant = "dashboard" }: Props) {
   const [busy, setBusy] = useState<MemberId | "discard" | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const draft = state.draft;
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
+  const [error, setError] = useState("");
+  const inFlight = useRef(false);
+  const { draft, mandate } = state;
   if (!draft) return null;
-  const { mandate } = state;
+  const signedCount = MEMBERS.filter((id) => draft.signatures[id]).length;
+  const first = variant === "onboarding";
 
-  const sign = async (member: MemberId) => {
-    setBusy(member);
-    setError(null);
+  async function act(action: MemberId | "discard") {
+    if (!draft || inFlight.current) return;
+    inFlight.current = true;
+    setBusy(action);
+    setError("");
     try {
-      const r = await nidoApi.sign(member, draft.id);
+      const r = action === "discard" ? await nidoApi.discard(draft.proposedBy, draft.id) : await nidoApi.sign(action, draft.id);
       if (r.state) onUpdated(r.state);
-      if (r.ok === false) setError(r.reason ?? "No se pudo firmar.");
+      if (!r.ok || !r.state) setError(r.reason ?? "No pudimos guardar el cambio. Volvé a intentarlo.");
+    } catch {
+      setError("Se interrumpió la conexión. Revisá el estado de las firmas y volvé a intentarlo.");
     } finally {
+      inFlight.current = false;
       setBusy(null);
+      setConfirmDiscard(false);
     }
-  };
-
-  const discard = async () => {
-    setBusy("discard");
-    try {
-      const r = await nidoApi.discard(draft.proposedBy);
-      if (r.state) onUpdated(r.state);
-    } finally {
-      setBusy(null);
-    }
-  };
-
-  const signedCount = MEMBERS.filter((m) => draft.signatures[m]).length;
+  }
 
   return (
-    <div className="belo-card card-pad" style={{ borderColor: "rgba(51,240,168,0.4)", width: "100%" }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 10 }}>
-        <div>
-          <div className="belo-overline" style={{ color: "var(--belo-mint)" }}>
-            {variant === "onboarding" ? "TU ACUERDO DEL HOGAR" : "PROPUESTA DE CAMBIO AL ACUERDO"}
-          </div>
-          <div style={{ fontSize: 15, fontWeight: 700, marginTop: 2 }}>
-            {mandate.status === "draft" ? "Firmen los dos para activar la caja del hogar" : "Rige cuando firmen los dos"}
-          </div>
-        </div>
-        <span className={`badge ${signedCount === 2 ? "badge-ok" : "badge-warn"}`} style={{ whiteSpace: "nowrap", flexShrink: 0 }}>
-          <PenTool size={12} /> {signedCount}/2 firmas
-        </span>
+    <section className={first ? "ob-paper agree-draft" : "belo-card agree-draft agree-draft-dark"} aria-label="Propuesta de acuerdo">
+      <div className="agree-draft-header">
+        <FilePenLine aria-hidden="true" size={25} />
+        <span className="agree-count" role="status">{signedCount} de 2 firmas</span>
       </div>
-
-      <ul style={{ margin: "12px 0", paddingLeft: 18, fontSize: 13, lineHeight: 1.6 }}>
-        {draft.summary.map((line) => (
-          <li key={line}>{line}</li>
-        ))}
-      </ul>
-
-      {mandate.status === "draft" && (
-        <div style={{ fontSize: 12, color: "var(--belo-text-secondary)", marginBottom: 12, lineHeight: 1.5 }}>
-          Quedaría así: reparto{" "}
-          <strong>
-            {draft.changes.deyviSharePercent ?? mandate.members.deyvi.sharePercent}/
-            {100 - (draft.changes.deyviSharePercent ?? mandate.members.deyvi.sharePercent)}
-          </strong>
-          , presupuesto del hogar <strong>{draft.changes.householdBudgetUsd ?? mandate.householdBudgetUsd} USD/mes</strong>, OK de la
-          pareja para pagos de más de <strong>{draft.changes.partnerApprovalThresholdUsd ?? mandate.partnerApprovalThresholdUsd} USD</strong>{" "}
-          y límite por pago de <strong>{draft.changes.hardMaxPerOpUsd ?? mandate.hardMaxPerOpUsd} USD</strong> (el alquiler tiene su propio
-          límite).
-        </div>
+      <h2>{first ? "Firmen el acuerdo" : "Cambio de acuerdo"}</h2>
+      {first ? (
+        <>
+          <p className="ob-note">La segunda firma activa la caja del hogar.</p>
+          <AgreementTerms state={state} />
+          {draft.changes.deyviBelotag && <p className="ob-note">Cuenta de {mandate.members.deyvi.displayName}: <strong>${draft.changes.deyviBelotag}</strong></p>}
+        </>
+      ) : (
+        <>
+          <p className="ob-note">Las nuevas reglas entran en vigor con las dos firmas.</p>
+          <ul className="agree-changes">{draft.summary.map((line) => <li key={line}>{line}</li>)}</ul>
+        </>
       )}
-
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
-        {MEMBERS.map((m) => {
-          const signed = Boolean(draft.signatures[m]);
-          const member = mandate.members[m];
+      <div className="agree-signatures" aria-label="Firmas del acuerdo">
+        {MEMBERS.map((id) => {
+          const signed = Boolean(draft.signatures[id]);
+          const name = mandate.members[id].displayName;
+          const Icon = signed ? Check : busy === id ? Loader2 : PenLine;
           return (
-            <button
-              key={m}
-              type="button"
-              className={signed ? "belo-btn-primary" : "btn-ghost"}
-              style={{ height: 44, justifyContent: "center", display: "inline-flex", alignItems: "center", gap: 6 }}
-              disabled={signed || busy !== null}
-              onClick={() => void sign(m)}
-              title={`Firma desde el teléfono de ${member.displayName}`}
-            >
-              {signed ? <CheckCircle2 size={15} /> : <Smartphone size={15} />}
-              {signed ? `Firmó $${member.belotag}` : `Firmar como $${member.belotag}`}
+            <button key={id} type="button" className="agree-sign" disabled={signed || busy !== null} data-signed={signed}
+              onClick={() => void act(id)}>
+              <Icon aria-hidden="true" size={16} className={busy === id ? "spin" : undefined} />
+              {signed ? `Firmó ${name}` : busy === id ? "Guardando…" : `Firmar como ${name}`}
             </button>
           );
         })}
       </div>
-
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 10, gap: 8 }}>
-        <span style={{ fontSize: 11, color: "var(--belo-text-muted)" }}>
-          Demo: los dos teléfonos están en esta pantalla. Cada firma queda registrada con su hora.
-        </span>
-        <button type="button" className="btn-ghost" style={{ padding: "4px 10px", fontSize: 12 }} disabled={busy !== null} onClick={() => void discard()}>
-          <X size={12} /> Descartar
-        </button>
-      </div>
-      {error && <div className="badge badge-block" style={{ marginTop: 8 }}>{error}</div>}
-    </div>
+      {state.demoMode && <p className="agree-demo-note">En la demo podés firmar desde los dos teléfonos.</p>}
+      {error && <p className="ob-error" role="alert">{error}</p>}
+      {confirmDiscard ? (
+        <div className="agree-discard-confirm">
+          <p>¿Descartar la propuesta{signedCount ? " y la firma registrada" : ""}?</p>
+          <div>
+            <button type="button" className="ob-text-btn" disabled={busy !== null} onClick={() => setConfirmDiscard(false)}>Conservar</button>
+            <button type="button" className="ob-text-btn" disabled={busy !== null} onClick={() => void act("discard")}>Sí, descartar</button>
+          </div>
+        </div>
+      ) : (
+        <button type="button" className="ob-text-btn agree-discard" disabled={busy !== null} onClick={() => setConfirmDiscard(true)}>Descartar propuesta</button>
+      )}
+    </section>
   );
 }

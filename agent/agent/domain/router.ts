@@ -1,5 +1,5 @@
 import type { ExpenseRecord, Mandate, MemberId } from "./types.js";
-import { getMemberCycleSpentUsd } from "./mandate.js";
+import { getMemberCycleSpentUsd, otherMember } from "./mandate.js";
 
 export interface SplitSnapshot {
   totalSpentUsd: number;
@@ -69,8 +69,22 @@ export function chooseNextPayer(
   expenses: ExpenseRecord[],
   newExpenseUsd: number,
   explicitPayer?: MemberId,
+  settlementTo?: MemberId,
 ): RouteDecision {
   const current = computeSplitSnapshot(mandate, expenses);
+  if (settlementTo) {
+    const payer = explicitPayer ?? otherMember(settlementTo);
+    const change = payer === settlementTo ? 0 : (payer === "deyvi" ? newExpenseUsd : -newExpenseUsd);
+    const deyviPercent = current.totalSpentUsd > 0
+      ? Math.round((current.deyviSpentUsd + change) / current.totalSpentUsd * 1000) / 10
+      : current.deyviTargetPercent;
+    return {
+      recommendedPayer: payer,
+      projectedDeyviPercent: deyviPercent,
+      projectedDanielaPercent: Math.round((100 - deyviPercent) * 10) / 10,
+      explanation: `El ajuste se transfiere desde la cuenta de ${mandate.members[payer].displayName}. Redistribuye los aportes y conserva el gasto total del hogar.`,
+    };
+  }
   const newTotal = current.totalSpentUsd + newExpenseUsd;
   const targetDeyvi = mandate.members.deyvi.sharePercent;
 

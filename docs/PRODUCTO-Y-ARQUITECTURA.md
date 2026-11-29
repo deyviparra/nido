@@ -1,108 +1,93 @@
-# Nido · Definición de Producto y Arquitectura
+# Nido · Producto y arquitectura
 
-## 1. Problema y valor real
+## 1. La caja común del hogar
 
-En Latinoamérica las billeteras digitales no ofrecen cuentas compartidas, y una cuenta conjunta bancaria obliga a mezclar todo el dinero, hacer trámites y perder privacidad. Por eso las parejas y roomies terminan usando hojas de cálculo o apps como Splitwise que **anotan deudas pero no pagan nada**, generando fricción constante ("¿a quién le toca pagar esto?") y dejando dinero quieto en moneda local.
+Cuando dos personas pagan el súper, el alquiler y los servicios desde sus propias cuentas, mantener un reparto justo exige recordar quién pagó y compensar diferencias. Nido usa un acuerdo del hogar para decidir qué cuenta conviene usar en el siguiente pago. Cada integrante conserva su dinero en belo y define con su pareja los límites de la caja.
 
-**Valor real de Nido:**
-- **Para la pareja:** caja común sin cuenta conjunta, reparto automático justo (60/40, 50/50, etc.), soporte multi-moneda (uno cobra en USDC/USDT, el otro en moneda local) y privacidad garantizada por arquitectura.
-- **Para belo (sponsor):** convierte cuentas individuales en el sistema operativo financiero del hogar (mayor retención y volumen), impulsa adquisición orgánica (para usar Nido tu pareja necesita cuenta en belo) y valida con un caso real qué primitivas debería incorporar el MCP de belo.
+Para belo, el prototipo explora cómo operar dos cuentas individuales bajo reglas comunes. El pitch documenta una transferencia por belotag de **1 USDC**, autorizada por el titular. La demo pública usa dos cuentas simuladas. [Pitch con pago real](https://drive.google.com/file/d/1z_O1FdOja9bkm84GTvnynA__Lc-ppXZH/view?usp=drivesdk) · [Demo publicada](https://nido-web-eight.vercel.app)
 
----
+## 2. Cómo funciona
 
-## 2. Funcionalidades del producto
+### Acuerdo del hogar
 
-### 2.1 Acuerdo del hogar (lenguaje natural → reglas en código)
-- La pareja describe sus reglas en lenguaje natural (reparto, presupuesto mensual comprometido por persona, moneda base, destinatarios del hogar y umbrales).
-- Nido traduce esas reglas a un **Mandato estructurado** (JSON en DB) que **ambos confirman**.
-- Cualquier modificación posterior (incluido agregar o quitar destinos) es una **propuesta** que solo entra en vigor con la firma de ambos; cualquiera puede **pausar** al instante.
+La pareja puede partir del acuerdo sugerido, editar el formulario o describir sus reglas en el chat. El agente propone los cambios. El dominio valida el reparto, el presupuesto mensual, el umbral de aprobación, los topes por pago y los destinos. Los cupos individuales se derivan del presupuesto y el reparto. Cada propuesta tiene un identificador y reúne dos firmas con su hora. Cualquier modificación requiere ambas firmas antes de entrar en vigor. Cualquiera de los integrantes puede pausar la caja. [Propuestas y validación](../agent/agent/domain/mandate-draft.ts)
 
-### 2.2 Caja del hogar en nuestra capa lógica (sub-ledger Nido)
-- Dado que el MCP actual de belo expone `vaults` en modo **solo lectura** (`vaults:read`, sin `vaults:write` ni `sourceVaultId` en transferencias), Nido gestiona el Fondo Hogar como una **reserva lógica y libro de cuentas** respaldado por el saldo disponible de cada cuenta en belo.
-- Nido consulta `belo_get_balances` (que ya reporta `yield.rate` y `earned` del saldo disponible) para validar suficiencia y mostrar el rendimiento generado por el dinero reservado.
+### Caja lógica y privacidad
 
-### 2.3 Dos superficies de conversación: Chat Grupal + Chat Privado
-| Superficie | Quién participa | Qué puede ver / hacer el agente | Restricciones en código |
-|---|---|---|---|
-| **Chat Grupal (Hogar)** | Deyvi + Daniela + Nido | Estado del Fondo Hogar, reparto acumulado (ej. 60/40), gastos compartidos, propuestas de pago, aprobaciones de pareja, recibos explicados, cierre de mes. | **Bloquea** `belo_list_contacts`, `belo_get_contact`, `belo_get_deposit_addresses`. **Filtra** `belo_get_balances` (solo suficiencia/tope del mandato, nunca saldo personal total) y `belo_list_transactions` (solo transacciones del ledger de Nido). |
-| **Chat Privado (Deyvi)** | Solo Deyvi + Nido | Consultar su propio saldo y rendimiento real en belo, ajustar su tope mensual, recibir alertas privadas (ej. falta liquidez disponible para su próximo pago). | Solo accede a la conexión belo de Deyvi; nunca toca ni consulta nada de Daniela. |
-| **Chat Privado (Daniela)** | Solo Daniela + Nido | Mismo alcance personal para Daniela. | Solo accede a la conexión belo de Daniela; nunca toca ni consulta nada de Deyvi. |
+El fondo es un registro de compromisos y gastos. El saldo disponible pertenece a cada titular en belo. El contrato MCP usado en el proyecto permitía leer alcancías y carecía de una operación para reservar fondos en una alcancía compartida. El cupo que muestra el hogar se calcula a partir del acuerdo y los pagos confirmados del ciclo. [Feedback sobre alcancías y permisos](./BELO-MCP-FEEDBACK.md)
 
-### 2.4 Enrutador de pagos 60/40 y Multi-moneda
-- Cuando entra un gasto compartido, Nido calcula el acumulado del mes y elige **qué cuenta debe pagarlo** para acercar el total al reparto acordado.
-- Siempre explica **por qué** eligió esa cuenta (ej. *"Paga Daniela porque Deyvi lleva 65% este mes; con este pago quedan 60/40"*).
-- Soporta rieles reales del MCP de belo: `BELOTAG` / `EMAIL` (0% comisión, instantáneo), cripto on-chain (`belo_get_transfer_networks`), `ARGt` (`CVU`/`CBU`/`ALIAS`), `PIX` y `swaps` (`belo_preview_swap`).
+| Superficie | Qué muestra | Control aplicado |
+|---|---|---|
+| Hogar | Acuerdo, gastos compartidos, reparto, aprobaciones y recibos. | El canal bloquea las lecturas de saldos, movimientos personales, alcancías, contactos y direcciones de depósito antes de llamar a belo. La consulta individual de una transacción requiere una cotización registrada en la caja. |
+| Privado de Deyvi | Saldo y rendimiento de la cuenta de Deyvi, según la conexión configurada. | El contexto del integrante solo permite usar su propia conexión. |
+| Privado de Daniela | Saldo y rendimiento de la cuenta simulada de Daniela. | Se aplica la misma barrera entre conexiones. |
+| Actividad del hogar | Decisiones que afectan al hogar y estados de pago. | El servidor devuelve las entradas de auditoría del canal grupal. |
 
-### 2.5 Modelo de aprobaciones (3 escalones reales)
-- **1 · Dentro de las reglas** (destino autorizado, hasta el umbral de la pareja, ej. 300 USD, y dentro del cupo): Nido cotiza y **confirma quien paga** en belo (link + código por mail en belo real; botón en el teléfono simulado en la demo).
-- **2 · Pago grande o fuera de cupo** (más del umbral, o supera el cupo del ciclo de quien paga): primero **la pareja da su aprobación desde su teléfono en Nido**, después confirma quien paga en belo. La aprobación queda atada a ese gasto (mismo monto y destino): no se reutiliza.
-- **3 · Bloqueado:** destino fuera de la lista, más del **límite por pago** (general o el propio del destino, ej. arriendo 800 USD), moneda no soportada, acuerdo sin firmar o en pausa. El Juez lo frena antes de cotizar y explica qué regla lo detuvo.
-- **Destino nuevo:** no se paga. Nido ofrece **proponerlo**; entra a la lista solo con la firma de los dos.
+En la demo una persona puede representar ambos teléfonos. El servidor toma el integrante y el canal de las cabeceras del cliente. Las pruebas verifican el aislamiento de las herramientas para cada rol. Un servicio para personas distintas necesitaría sesiones autenticadas, autorización de membresía por hogar y credenciales OAuth separadas por titular.
 
-### 2.6 Recibos explicados y cierre de mes
-- El ledger **solo registra un pago como ejecutado** cuando `belo_get_transaction` devuelve `status: "success"`.
-- Publica un recibo en lenguaje simple en el chat grupal (qué se pagó, quién pagó, comisión/tasa, cuánto queda del presupuesto y cómo quedó el 60/40).
-- Al cierre de mes (o salida), si queda diferencia, Nido ofrece saldarla con **1 transferencia `BELOTAG` a 0% fee** o compensarla el mes siguiente.
+### Cuenta elegida y moneda
 
----
+Para un gasto compartido, el enrutador compara cómo quedaría el porcentaje acumulado del ciclo si pagara cada integrante. Recomienda el resultado más cercano a la meta y explica la proyección. Para el ajuste final entre integrantes usa como origen al que debe compensar el reparto. El cálculo de límites en USD usa una tabla de referencia determinística. Una moneda desconocida bloquea la propuesta. [Enrutador](../agent/agent/domain/router.ts) · [Reglas y tasas de referencia](../agent/agent/domain/mandate.ts)
 
-## 3. Onboarding (un solo camino, ≈30 s)
+El flujo probado de extremo a extremo usa `BELOTAG` con USDC. El editor también permite registrar destinos como email, CVU, CBU o alias, y la integración contempla cotizaciones de transferencias y pagos PIX con destino explícito. La disponibilidad de cada operación depende de la conexión y de la política del hogar. Los cambios de moneda y movimientos entre alcancías quedan fuera del acuerdo de pagos.
 
-1. **Cuéntale a Nido:** uno escribe las reglas de la casa en lenguaje natural; Nido arma una **propuesta de acuerdo** (reparto, presupuesto mensual del hogar con cupos derivados, umbral de aprobación, límite por pago, destinos). También se puede usar el acuerdo sugerido o **editarlo a mano**.
-2. **Firman los dos:** la tarjeta del acuerdo junta la firma de cada integrante (con hora). Hasta que estén las dos, el acuerdo está en `draft` y **Nido no paga nada**.
-3. **Cambios posteriores:** cualquier cambio de reglas o destinos vuelve a ser una propuesta que firman los dos. Pausar es unilateral e inmediato.
+### Tres decisiones posibles
 
----
+| Decisión del Juez | Qué ocurre |
+|---|---|
+| Dentro del acuerdo | Se cotiza el gasto desde la cuenta elegida. El titular autoriza el pago en belo. |
+| Hace falta la pareja | Si el gasto supera el umbral o el cupo disponible de quien paga, el otro integrante debe aprobar ese gasto antes de cotizar. Después autoriza el titular en belo. |
+| Bloqueado | Un destino sin autorizar, un monto superior al límite aplicable, una moneda desconocida, una pausa o un acuerdo sin firmar frenan la operación. Un destino nuevo puede proponerse y requiere dos firmas. |
 
-## 4. Arquitectura técnica (Hexagonal · 1 agente + núcleo determinístico)
+El acuerdo sugerido asigna 60/40, compromete 2.000 USD al mes, pide el OK de la pareja por encima de 300 USD y fija 500 USD de límite general por pago. El alquiler tiene un máximo propio de 800 USD.
 
-Seguimos el principio **"Un prompt no es un sistema: la IA propone, el sistema valida y el humano decide"**, separando roles claros:
+### Recibo y cierre
 
-- **Orquestador (Agente Nido en Eve):** entiende lenguaje natural en el chat grupal y en los chats privados, propone acciones y explica recibos.
-- **Explorer (Adaptadores MCP belo):** consulta saldos, cotizaciones y estados reales (`belo-real` contra `https://b2b.belo.app/mcp` y `belo-partner` para la segunda cuenta) pasando siempre por el filtro de privacidad por canal.
-- **Shadow (Auditor silencioso en código):** verifica contradicciones antes de confirmar (pagos duplicados por idempotencia, `preview.debits` tocando monedas personales no autorizadas, intentos de fuga de privacidad).
-- **Juez (Motor determinístico del Mandato):** aplica la máquina de estados estricta (`PROPUESTO → ESPERANDO_PAREJA → COTIZADO → ESPERANDO_BELO → PENDIENTE → CONFIRMADO | RECHAZADO | BLOQUEADO | DESCONOCIDO`) y decide si permite, pide firma o bloquea.
+La cotización expone importe, destino, cuenta, comisión y vencimiento. El reparto cambia cuando la confirmación o la consulta de estado de belo indican que el pago tuvo éxito. En el simulador, el servidor observa el resultado de la autorización del teléfono y lo concilia con la cotización registrada. Rechazar el pago conserva los aportes anteriores.
+
+El recibo del recorrido guiado muestra quién pagó, a quién, cuánto y por qué se eligió esa cuenta, junto con la referencia de belo. Si los aportes del ciclo difieren de la meta, el panel puede sugerir una transferencia entre los belotags de los integrantes. Un ajuste confirmado reasigna los aportes y mantiene el total de gastos del hogar. [Recorrido grabado](./demo-guiada.mp4)
+
+## 3. Primer uso
+
+1. Revisar el acuerdo sugerido, editarlo o usar **Escribir mis reglas** para preparar una propuesta con el modelo.
+2. Firmar como los dos integrantes para activar la caja.
+3. Con las dos cuentas simuladas, elegir **Pagar el súper** o **Pagar un sillón** en el chat del hogar. El flujo guiado pasa por el código de pagos y el simulador sin invocar un modelo. El texto libre del chat sí utiliza el modelo de Eve.
+
+[Instalación y pasos del jurado](../README.md#probar-un-pago-en-esta-versión)
+
+## 4. Un agente y un núcleo determinístico
+
+| Pieza | Responsabilidad |
+|---|---|
+| Orquestador (Eve) | Interpreta lenguaje natural, propone reglas y gastos y explica resultados. |
+| Enrutador y Juez | Eligen la cuenta, evalúan el acuerdo vigente y determinan las aprobaciones requeridas. |
+| Shadow y política MCP | Controlan duplicados, lecturas privadas, cotizaciones y monedas autorizadas antes de confirmar. |
+| Adaptadores de belo | Envían solicitudes por la conexión asignada y leen las respuestas. El primer integrante puede usar el MCP real mediante OAuth. El segundo usa el simulador. |
+| Libro del hogar | Persiste gastos, firmas, cotizaciones y auditoría. Valida transiciones entre propuesta, aprobaciones, procesamiento y resultado. Un estado desconocido queda pendiente de conciliación. |
 
 ```mermaid
-flowchart TB
-    subgraph UI["Frontend Web (Demo)"]
-        G["Chat Grupal (Deyvi + Daniela)"]
-        PA["Chat Privado Deyvi"]
-        PJ["Chat Privado Daniela"]
-        DASH["Panel Fondo Hogar 60/40 + Auditoría"]
-    end
-
-    UI -->|"Identidad autenticada + canal"| EVE["Orquestador · Agente Nido (Eve)"]
-
-    subgraph GUARD["Dominio Determinístico (Arquitectura Hexagonal)"]
-        PRIV["Filtro de Privacidad por Canal"]
-        SHADOW["Shadow · Auditor (duplicados, debits, fugas)"]
-        RULES["Juez · Mandato + Máquina de Estados + Idempotencia"]
-        LEDGER["Ledger 60/40 + Store de Previews (transactionId)"]
-    end
-
-    EVE --> PRIV
-    EVE --> SHADOW
-    SHADOW --> RULES
-    RULES --> LEDGER
-
-    PRIV -->|"Explorer · Cuenta Real (OAuth)"| REAL["MCP Real belo (b2b.belo.app/mcp)"]
-    PRIV -->|"Explorer · Cuenta Pareja (Demo 1 belotag)"| MOCK["Mock belo (mismo contrato MCP)"]
+flowchart LR
+    CHAT["Chat grupal o privado"] --> EVE["Agente Eve"]
+    EVE --> DOM["Enrutador y reglas del acuerdo"]
+    GUIA["Pago guiado en demo"] --> DOM
+    DOM --> POLICY["Política de pago y privacidad"]
+    POLICY --> MCP["MCP de belo con OAuth"]
+    POLICY --> MOCK["Simulador de belo"]
+    MCP --> LEDGER["Libro del hogar"]
+    MOCK --> LEDGER
+    LEDGER --> UI["Reparto, actividad y recibo"]
 ```
 
-**Nota para la demo con 1 belotag real:**
-- La **Cuenta 1** corre 100% en vivo contra `https://b2b.belo.app/mcp` (OAuth real con refresh automático y notificaciones push reales en la app de belo).
-- La **Cuenta 2** corre contra un simulador con el mismo contrato MCP para demostrar la coreografía multi-cuenta; en producción se reemplaza por el OAuth de la segunda persona sin cambiar la lógica.
+La ruta guiada se habilita únicamente con ambas cuentas simuladas. Para la operación real del pitch se configuró OAuth en la primera cuenta y el titular autorizó la transferencia en belo. En local, el proyecto usa el archivo del hogar. Con Postgres separa el estado por visitante y serializa los cambios de cada hogar. [Persistencia](../agent/agent/adapters/store.ts) · [Conexiones MCP](../agent/agent/connections)
 
----
+## 5. Casos que afectan al resultado
 
-## 5. Edge cases contemplados en el diseño
+- **Débito inesperado.** La política inspecciona `preview.debits` y frena la confirmación si incluye una moneda personal fuera de las autorizadas. El Juez evalúa el presupuesto por separado.
+- **Confirmación por identificador.** Belo recibe `transactionId`. Nido guarda la cotización con cuenta, monto, moneda, destino y débitos para comprobar la autorización antes de confirmar.
+- **Cotización vencida.** El pago grande pide primero el OK de la pareja. Si la cotización vence, se requiere otra vigente antes de pedir la autorización al titular.
+- **Cambio durante un pago.** Quitar un destino requiere dos firmas. La política vuelve a revisar el acuerdo antes de cotizar o confirmar y bloquea las operaciones que hayan quedado fuera de sus reglas.
+- **Rechazo o respuesta incierta.** Un rechazo o una expiración informados por belo se reflejan en el estado del gasto. Un resultado desconocido requiere consultar el estado antes de atribuirle un pago al hogar.
+- **Duplicados y pausa.** La clave de duplicado incluye destino, monto, moneda y día UTC. Una pausa invalida cotizaciones y aprobaciones de pareja que todavía no se enviaron a belo. Una operación ya enviada conserva su seguimiento hasta que belo informe el resultado.
+- **Liquidez de la cuenta.** El cupo de Nido expresa el compromiso del acuerdo. El saldo privado y la autorización final dependen de la cuenta de belo que va a pagar.
 
-1. **Débito multi-moneda inesperado (`debits` split de belo):** al hacer `belo_preview_*`, belo puede completar un pago debitando otra moneda personal. El motor inspecciona `preview.debits` antes de permitir `belo_confirm_*` y bloquea si toca monedas no autorizadas o excede el presupuesto comprometido.
-2. **`belo_confirm_*` ciego a monto y destino:** `belo_confirm_*` solo recibe `transactionId`. Nido guarda cada preview validado en su store (`transactionId → monto, moneda, destino, debits, usdEquivalent`) y valida contra ese registro al confirmar.
-3. **Cotización vencida esperando a la pareja:** en Nivel 2 primero se obtiene la firma de la pareja en Nido; solo después se solicita el `belo_preview_*` fresco y se dispara el push al titular.
-4. **Suplantación o prompt injection en el chat grupal:** la identidad viene del canal autenticado (no de texto tipo *"Soy Deyvi"*), las tools privadas están bloqueadas y la whitelist/topes se evalúan en código.
-5. **Falta de liquidez en la cuenta a la que le toca por 60/40:** si el titular elegido no tiene disponible suficiente, Nido avisa en su **chat privado** sin exponer su saldo en el grupo y propone al grupo cubrir temporalmente con la otra cuenta (registrando el desbalance para compensarlo).
-6. **Rechazo o expiración en la app de belo:** si `belo_get_transaction` termina en `failed` (`rejected` o `expired`), el ledger no descuenta el gasto ni altera el reparto 60/40.
-7. **Pagos duplicados:** el ledger detecta solicitudes repetidas por destinatario + monto + ventana de tiempo o transacciones ya `awaiting_approval`/`pending`.
-8. **Pausa de emergencia con aprobaciones abiertas:** pausar el mandato invalida al instante cualquier aprobación pendiente e impide llamar a `belo_confirm_*`.
+[Pruebas y alcance](./EVALS.md) · [Máquina de estados](../agent/agent/domain/state-machine.ts)

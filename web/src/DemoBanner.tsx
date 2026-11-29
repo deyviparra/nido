@@ -1,16 +1,14 @@
-const VIDEO_URL = "https://drive.google.com/file/d/1z_O1FdOja9bkm84GTvnynA__Lc-ppXZH/view?usp=drivesdk";
+import { ArrowUpRight, FlaskConical } from "lucide-react";
 
-/** Aviso de la demo publicada: las dos cuentas son simuladas; el pago real está en el video. */
+const PITCH = "https://drive.google.com/file/d/1z_O1FdOja9bkm84GTvnynA__Lc-ppXZH/view?usp=drivesdk";
+
 export function DemoBanner() {
-  if (import.meta.env.VITE_NIDO_PUBLIC_DEMO !== "true") return null;
   return (
-    <div className="demo-banner" role="note">
-      <span>
-        <strong>Demo con cuentas simuladas.</strong> Ningún pago mueve dinero real. La transacción real con el MCP de belo está en el video.
-      </span>
-      <a href={VIDEO_URL} target="_blank" rel="noreferrer">
-        Ver el video
-      </a>
-    </div>
+    <aside className="demo-banner" aria-label="Acerca de esta demo">
+      <div className="demo-banner-inner">
+        <span><FlaskConical size={14} aria-hidden="true" /><span><em className="banner-prefix">Demo con </em>cuentas simuladas</span></span>
+        <a href={PITCH} target="_blank" rel="noreferrer">Ver pago real en video <ArrowUpRight size={13} aria-hidden="true" /></a>
+      </div>
+    </aside>
   );
 }

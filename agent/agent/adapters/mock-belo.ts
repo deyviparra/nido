@@ -2,7 +2,7 @@ import crypto from "node:crypto";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { z } from "zod";
-import { hasRemoteStore, kvGet, kvSet, normalizeHouseholdId } from "./kv.js";
+import { hasRemoteStore, kvGet, kvSet, normalizeHouseholdId, withHouseholdTransaction } from "./kv.js";
 
 /**
  * Simulador de belo: replica nombres y contratos de las tools del MCP real (b2b.belo.app/mcp).
@@ -47,7 +47,7 @@ function initialState(): MockState {
 const localStates = new Map<string, MockState>();
 
 /** Carga el estado del simulador para un hogar, corre `fn` y guarda los cambios. */
-export async function withMockState<T>(rawHousehold: unknown, fn: (state: MockState) => T | Promise<T>): Promise<T> {
+export async function withMockState<T>(rawHousehold: unknown, fn: (state: MockState) => T | Promise<T>, readOnly = false): Promise<T> {
   const household = normalizeHouseholdId(rawHousehold) ?? "local";
   if (!hasRemoteStore) {
     let state = localStates.get(household);
@@ -55,29 +55,87 @@ export async function withMockState<T>(rawHousehold: unknown, fn: (state: MockSt
     return await fn(state);
   }
   const key = `mock:${household}`;
-  const state = (await kvGet<MockState>(key)) ?? initialState();
-  const before = JSON.stringify(state);
-  const result = await fn(state);
-  if (JSON.stringify(state) !== before) await kvSet(key, state);
-  return result;
+  if (readOnly) return fn((await kvGet<MockState>(key)) ?? initialState());
+  return withHouseholdTransaction(household, async () => {
+    const state = (await kvGet<MockState>(key)) ?? initialState();
+    const before = JSON.stringify(state);
+    const result = await fn(state);
+    if (JSON.stringify(state) !== before) await kvSet(key, state);
+    return result;
+  });
 }
 
 export function pendingApprovals(state: MockState): MockTx[] {
   return Object.values(state.txs).filter((t) => t.status === "awaiting_approval");
 }
 
-/** La aprobación en la "app de belo" simulada (el teléfono de cada integrante en la interfaz). */
+/** Restablece las dos cuentas de prueba cuando se reinicia el escenario completo del hogar. */
+export function resetMockState(state: MockState): void {
+  Object.assign(state, initialState());
+}
+
+export function previewMockTransfer(
+  state: MockState,
+  accountId: MockAccountId,
+  { address, addressType, quoteAmount, currency }: { address: string; addressType: string; quoteAmount: string; currency: string },
+): MockTx {
+  const id = crypto.randomUUID();
+  const now = Date.now();
+  const amt = Number.parseFloat(quoteAmount);
+  const fee = addressType === "BELOTAG" || addressType === "EMAIL" ? "0.00" : (amt * 0.005).toFixed(2);
+  const debits = [{ currency, amount: (amt + Number.parseFloat(fee)).toFixed(2) }];
+  const tx: MockTx = {
+    id,
+    accountId,
+    type: "transfer",
+    status: "preview",
+    amount: amt.toFixed(2),
+    currency,
+    address,
+    addressType,
+    fee,
+    debits,
+    expiresAt: new Date(now + 15 * 60_000).toISOString(),
+    createdAt: new Date(now).toISOString(),
+    updatedAt: new Date(now).toISOString(),
+    approval: null,
+  };
+  state.txs[id] = tx;
+  return tx;
+}
+
+export function confirmMockTransfer(tx: MockTx): MockTx {
+  if (tx.status !== "preview") return tx;
+  if (Date.parse(tx.expiresAt) <= Date.now()) {
+    tx.status = "failed";
+    tx.approval = { status: "expired", expiresAt: tx.expiresAt };
+  } else {
+    tx.status = "awaiting_approval";
+    tx.approval = { status: "awaiting", expiresAt: tx.expiresAt };
+  }
+  tx.updatedAt = new Date().toISOString();
+  return tx;
+}
+
+/** Solo un pedido confirmado y vigente admite una decisión. Las repeticiones no vuelven a debitar. */
 export function decideTransaction(state: MockState, id: string, decision: "approve" | "reject"): MockTx | null {
   const tx = state.txs[id];
-  if (!tx) return null;
-  if (decision === "approve") {
-    const bal = state.balances[tx.accountId];
-    bal[tx.currency] = Math.max(0, (bal[tx.currency] ?? 0) - Number.parseFloat(tx.amount));
+  if (!tx || tx.status === "preview") return null;
+  if (tx.status !== "awaiting_approval") return tx;
+
+  const balances = state.balances[tx.accountId];
+  const expired = Date.parse(tx.expiresAt) <= Date.now();
+  const enough = tx.debits.every(d => Number(d.amount) > 0 && (balances[d.currency] ?? 0) >= Number(d.amount));
+  if (decision === "approve" && !expired && enough) {
+    for (const debit of tx.debits) {
+      balances[debit.currency] = Number((balances[debit.currency] - Number(debit.amount)).toFixed(8));
+    }
     tx.status = "success";
     tx.approval = { status: "approved", expiresAt: tx.expiresAt };
   } else {
     tx.status = "failed";
-    tx.approval = { status: "rejected", expiresAt: tx.expiresAt };
+    const status = expired ? "expired" : decision === "reject" ? "rejected" : "insufficient_funds";
+    tx.approval = { status, expiresAt: tx.expiresAt };
   }
   tx.updatedAt = new Date().toISOString();
   return tx;
@@ -200,28 +258,7 @@ function createAccountMcpServer(accountId: MockAccountId, state: MockState): Mcp
       quoteCurrency: z.string().optional(),
     },
     async ({ address, addressType, quoteAmount, currency }) => {
-      const id = crypto.randomUUID();
-      const now = Date.now();
-      const amt = Number.parseFloat(quoteAmount);
-      const fee = addressType === "BELOTAG" || addressType === "EMAIL" ? "0.00" : (amt * 0.005).toFixed(2);
-      const debits = [{ currency, amount: (amt + Number.parseFloat(fee)).toFixed(2) }];
-      const tx: MockTx = {
-        id,
-        accountId,
-        type: "transfer",
-        status: "preview",
-        amount: amt.toFixed(2),
-        currency,
-        address,
-        addressType,
-        fee,
-        debits,
-        expiresAt: new Date(now + 15 * 60_000).toISOString(),
-        createdAt: new Date(now).toISOString(),
-        updatedAt: new Date(now).toISOString(),
-        approval: null,
-      };
-      txs[id] = tx;
+      const tx = previewMockTransfer(state, accountId, { address, addressType, quoteAmount, currency });
       return { content: [{ type: "text" as const, text: JSON.stringify(tx) }] };
     },
   );
@@ -235,9 +272,7 @@ function createAccountMcpServer(accountId: MockAccountId, state: MockState): Mcp
       if (!tx || tx.accountId !== accountId) {
         return { isError: true, content: [{ type: "text" as const, text: `Transaction ${transactionId} not_found` }] };
       }
-      tx.status = "awaiting_approval";
-      tx.approval = { status: "awaiting", expiresAt: tx.expiresAt };
-      tx.updatedAt = new Date().toISOString();
+      confirmMockTransfer(tx);
       return {
         content: [
           {

@@ -1,5 +1,14 @@
 /* Nido × Belo Design Tokens (extraídos de la app Belo v7.26.0) */
+@font-face {
+  font-family: Inter;
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("/fonts/inter-latin.woff2") format("woff2");
+}
+
 :root {
+  color-scheme: dark;
   /* Surfaces */
   --belo-bg: #111211;
   --belo-surface: #1c1e1c;
@@ -21,7 +30,8 @@
   /* Typography */
   --belo-text-primary: #ffffff;
   --belo-text-secondary: #a1a6a1;
-  --belo-text-muted: #6e736e;
+  --belo-text-muted: #969e97;
+  --nido-lilac: #c5b4ff;
   --belo-font-sans: "Inter", "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 
   /* Semantic */

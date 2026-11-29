@@ -4,7 +4,7 @@
  */
 import { applyDraft, createDraft, describeDraft, mergeChanges, validateChanges } from "../domain/mandate-draft.js";
 import { regenerateSeedExpenses } from "../domain/seed.js";
-import { otherMember } from "../domain/mandate.js";
+import { evaluateExpenseMandate, otherMember } from "../domain/mandate.js";
 import { canTransition, transitionExpense } from "../domain/state-machine.js";
 import type { ChannelScope, ExpenseState, MandateChanges, MemberId, PreviewRecord } from "../domain/types.js";
 import { appendAudit, mutateDb, readDb } from "./store.js";
@@ -71,6 +71,16 @@ export function signDraft(params: {
       if (process.env.NIDO_DEMO_MODE !== "false" && d.mandate.members.deyvi.sharePercent !== prevShare) {
         regenerateSeedExpenses(d);
       }
+      for (const [index, expense] of d.expenses.entries()) {
+        if (expense.state !== "COTIZADO" && expense.state !== "ESPERANDO_PAREJA") continue;
+        const decision = evaluateExpenseMandate({
+          mandate: d.mandate, expenses: d.expenses, payer: expense.payer, amount: expense.amount,
+          currency: expense.currency, destination: expense.destination, partnerAlreadyApproved: Boolean(expense.partnerApprovedBy),
+        });
+        if (decision.verdict === "BLOQUEADO" || (decision.verdict === "ESPERANDO_PAREJA" && expense.state === "COTIZADO")) {
+          d.expenses[index] = transitionExpense(expense, "BLOQUEADO", `El acuerdo v${d.mandate.version} cambió las condiciones del pago. ${decision.reason}`);
+        }
+      }
     }
     return pending;
   });
@@ -113,6 +123,7 @@ export function setMandatePaused(params: { by: MemberId; paused: boolean; channe
   if (db.mandate.status === "draft") {
     return { ok: false, reason: "El acuerdo todavía no está firmado, no hay nada que pausar." };
   }
+  if (params.paused === (db.mandate.status === "paused")) return { ok: true, status: db.mandate.status };
   const now = new Date().toISOString();
   mutateDb((d) => {
     d.mandate = { ...d.mandate, status: params.paused ? "paused" : "active", updatedAt: now };
@@ -242,6 +253,9 @@ export function observeBeloStatus(params: {
   const idx = db.expenses.findIndex((e) => e.id === preview.expenseId);
   if (idx < 0) return { applied: false };
   const current = db.expenses[idx];
+  if (current.beloTransactionId !== params.transactionId) {
+    return { applied: false, expenseId: current.id, state: current.state };
+  }
   if (current.state === target) return { applied: false, expenseId: current.id, state: target };
   if (!canTransition(current.state, target)) return { applied: false, expenseId: current.id, state: current.state };
 

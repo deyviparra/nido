@@ -112,7 +112,13 @@ export interface PreviewRecord {
   observedAt?: string;
 }
 
+export type DemoScenario = "groceries" | "furniture";
+
 export interface ExpenseRecord {
+  /** Destinatario de un ajuste interno al registrarlo. null identifica un pago a terceros. */
+  settlementTo?: MemberId | null;
+  demoScenario?: DemoScenario;
+  routingExplanation?: string;
   id: string;
   idempotencyKey: string;
   createdAt: string;

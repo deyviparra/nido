@@ -1,186 +1,126 @@
 import { useEffect, useRef, useState } from "react";
-import { useEveAgent } from "eve/react";
-import { householdHeader } from "../household";
-import ReactMarkdown from "react-markdown";
-import { CheckCircle2, Loader2, Send, Sliders, Sparkles, Wand2 } from "lucide-react";
-import { DraftCard } from "./DraftCard";
+import { ArrowLeft, ArrowRight, Check, FileText, Loader2, LockKeyhole, MessageSquareText, SlidersHorizontal } from "lucide-react";
+import { AgreementTerms, DraftCard } from "./DraftCard";
 import { AgreementEditor } from "./AgreementEditor";
+import type { OnboardingChat } from "./OnboardingChat";
 import { nidoApi } from "../api";
-import type { DashboardState } from "../types";
+import { MEMBERS, type DashboardState } from "../types";
+import keysImage from "../assets/llaves-del-hogar.webp";
+import "../styles/onboarding.css";
 
 interface Props {
-  state: DashboardState | null;
+  state: DashboardState;
   onUpdated: (next: DashboardState) => void;
   onRefresh: () => void;
 }
 
-const EXAMPLE =
-  "Repartimos los gastos de la casa 60/40, con un presupuesto de 2000 USD por mes. Si un pago es de más de 300 USD lo aprobamos los dos y nada de más de 500 por pago, salvo el alquiler que llega a 800.";
-
-function AccountStatus({ state }: { state: DashboardState }) {
-  const { mandate, beloMode, oauthStatus } = state;
-  const deyviReal = beloMode.deyvi === "real";
-  return (
-    <div style={{ display: "flex", gap: 8, flexWrap: "wrap", justifyContent: "center" }}>
-      <span className={`badge ${deyviReal && oauthStatus?.connected ? "badge-ok" : "badge-warn"}`}>
-        <CheckCircle2 size={12} /> ${mandate.members.deyvi.belotag} ·{" "}
-        {deyviReal ? (oauthStatus?.connected ? "cuenta belo real conectada" : "cuenta real sin conectar") : "cuenta demo"}
-      </span>
-      <span className="badge badge-warn">${mandate.members.daniela.belotag} · cuenta demo (simulada)</span>
-    </div>
-  );
-}
-
-function OnboardingChat({ state, onRefresh }: { state: DashboardState; onRefresh: () => void }) {
-  const [draft, setDraft] = useState("");
-  const endRef = useRef<HTMLDivElement>(null);
-  const agent = useEveAgent({
-    headers: () => ({ "X-Nido-User": "deyvi", "X-Nido-Channel": "group", ...householdHeader() }),
-    onFinish: () => onRefresh(),
-  });
-  const isBusy = agent.status === "busy" || agent.status === "resuming";
-
-  useEffect(() => {
-    endRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
-  }, [agent.messages.length, agent.status]);
-
-  const send = (text: string) => {
-    const clean = text.trim();
-    if (!clean || isBusy) return;
-    setDraft("");
-    void agent.send(clean);
-  };
-
-  return (
-    <div className="belo-card" style={{ width: "100%", overflow: "hidden" }}>
-      <div style={{ padding: "14px 18px", borderBottom: "1px solid var(--belo-border)" }}>
-        <div className="belo-overline" style={{ color: "var(--belo-mint)" }}>PASO 1 · CONTALE A NIDO</div>
-        <div style={{ fontSize: 16, fontWeight: 700, marginTop: 2 }}>¿Cómo quieren manejar la plata de la casa?</div>
-      </div>
-
-      <div style={{ maxHeight: 260, minHeight: 120, overflowY: "auto", padding: 16, display: "flex", flexDirection: "column", gap: 10 }}>
-        {agent.messages.length === 0 && (
-          <div style={{ color: "var(--belo-text-secondary)", fontSize: 13, lineHeight: 1.5 }}>
-            Escribilo como se lo dirías a tu pareja. Nido lo convierte en una propuesta de acuerdo que firman los dos. Por ejemplo:
-            <button
-              type="button"
-              className="quick-chip"
-              style={{ textAlign: "left", whiteSpace: "normal", padding: "8px 12px", marginTop: 10, display: "block" }}
-              onClick={() => send(EXAMPLE)}
-            >
-              “{EXAMPLE}”
-            </button>
-          </div>
-        )}
-        {agent.messages.map((m) => {
-          const text = m.parts
-            .filter((p): p is { type: "text"; text: string } => p.type === "text")
-            .map((p) => p.text)
-            .join("\n")
-            .trim();
-          if (!text) return null;
-          return (
-            <div key={m.id} className={`msg-bubble ${m.role === "user" ? "msg-user" : "msg-assistant"}`}>
-              <div className="msg-markdown">
-                <ReactMarkdown>{text}</ReactMarkdown>
-              </div>
-            </div>
-          );
-        })}
-        {isBusy && (
-          <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12, color: "var(--belo-mint)" }}>
-            <Loader2 size={14} className="spin" /> Nido está armando la propuesta…
-          </div>
-        )}
-        {agent.error && <div className="badge badge-block">{agent.error.message}</div>}
-        <div ref={endRef} />
-      </div>
-
-      <form
-        className="chat-composer"
-        onSubmit={(e) => {
-          e.preventDefault();
-          send(draft);
-        }}
-      >
-        <input
-          className="chat-input"
-          value={draft}
-          onChange={(e) => setDraft(e.target.value)}
-          disabled={isBusy}
-          placeholder="Ej: 50/50, presupuesto 1500 USD, OK de los dos arriba de 200…"
-          aria-label="Reglas del hogar"
-        />
-        <button className="belo-btn-primary" type="submit" disabled={isBusy} style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
-          <Send size={14} /> Enviar
-        </button>
-      </form>
-    </div>
-  );
-}
-
 export function OnboardingScreen({ state, onUpdated, onRefresh }: Props) {
+  const [custom, setCustom] = useState(false);
+  const [Chat, setChat] = useState<typeof OnboardingChat | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const panelRef = useRef<HTMLDivElement>(null);
+  const step = state.draft ? "sign" : custom ? "custom" : "suggested";
+  const lastStep = useRef(step);
+  useEffect(() => {
+    if (lastStep.current !== step) {
+      panelRef.current?.focus();
+      lastStep.current = step;
+    }
+  }, [step]);
 
   const useSuggested = async () => {
+    if (busy || state.draft) return;
     setBusy(true);
+    setError("");
     try {
       const r = await nidoApi.propose("deyvi", {}, false);
       if (r.state) onUpdated(r.state);
+      if (!r.ok || !r.state?.draft) setError(r.errors?.join(" ") || r.reason || "No pudimos preparar el acuerdo. Volvé a intentarlo.");
+    } catch {
+      setError("Se interrumpió la conexión. Volvé a intentarlo para preparar el acuerdo.");
     } finally {
       setBusy(false);
     }
   };
 
+  const openCustom = async () => {
+    setCustom(true);
+    setLoadFailed(false);
+    setError("");
+    if (Chat) return;
+    try {
+      const module = await import("./OnboardingChat");
+      setChat(() => module.OnboardingChat);
+    } catch {
+      setLoadFailed(true);
+    }
+  };
+
+  const demoAccounts = MEMBERS.every((id) => state.beloMode[id] === "demo");
   return (
-    <div className="onboarding-shell">
-      <div style={{ textAlign: "center", maxWidth: 640 }}>
-        <div className="hero-chip">
-          <Sparkles size={13} /> Nido × belo
+    <main className="ob-page">
+      <header className="ob-mast">
+        <div className="ob-brand" aria-label="Nido con belo">
+          <img src="/nido-mark.svg" width="34" height="34" alt="" />
+          <span>Nido</span><span className="ob-brand-partner">× belo</span>
         </div>
-        <h1 className="onboarding-title">La caja común del hogar, sin cuenta conjunta</h1>
-        <p className="onboarding-sub">
-          Cada uno sigue con su cuenta de belo y su privacidad. Firman un acuerdo y Nido paga los gastos de la casa respetando el reparto.
-        </p>
-      </div>
-
-      {!state ? (
-        <div className="belo-card card-pad" style={{ color: "var(--belo-text-secondary)", fontSize: 13 }}>
-          Conectando con Nido… levantá el agente con <code>npm run dev</code> en <code>nido/agent</code>.
+        <ol className="ob-progress" aria-label="Preparación de la caja">
+          <li aria-current={step !== "sign" ? "step" : undefined}><span>{step === "sign" ? <Check size={11} /> : "1"}</span> Acuerdo</li>
+          <li aria-current={step === "sign" ? "step" : undefined}><span>2</span> Firmas</li>
+        </ol>
+      </header>
+      <div className="ob-layout">
+        <div className="ob-intro">
+          <h1>La caja común <em>del hogar.</em></h1>
+          <p>Compartan los gastos desde sus propias cuentas de belo. Nido paga según las reglas que firman los dos.</p>
+          <div className="ob-photo" aria-hidden="true"><img src={keysImage} alt="" width="960" height="640" fetchPriority="high" /></div>
         </div>
-      ) : (
-        <>
-          <AccountStatus state={state} />
-          <div style={{ width: "100%", maxWidth: 680, display: "flex", flexDirection: "column", gap: 14 }}>
-            <OnboardingChat state={state} onRefresh={onRefresh} />
-
-            <div style={{ display: "flex", gap: 8, flexWrap: "wrap", justifyContent: "center" }}>
-              <button type="button" className="btn-ghost" disabled={busy} onClick={() => void useSuggested()}>
-                <Wand2 size={14} /> Usar el acuerdo sugerido (60/40)
+        <div className="ob-work" tabIndex={-1} ref={panelRef} aria-label={step === "sign" ? "Firma del acuerdo" : "Crear el acuerdo"}>
+          {state.draft ? (
+            <DraftCard key={state.draft.id} state={state} onUpdated={onUpdated} variant="onboarding" />
+          ) : custom && Chat ? (
+            <Chat onRefresh={onRefresh} onBack={() => setCustom(false)} onEdit={() => setEditing(true)} />
+          ) : custom ? (
+            <section className="ob-paper">
+              <button type="button" className="ob-text-btn ob-back" onClick={() => setCustom(false)}><ArrowLeft size={15} /> Volver al acuerdo sugerido</button>
+              {loadFailed ? <>
+                <p className="ob-error" role="alert">No pudimos cargar el chat. Revisá la conexión y recargá la página, o editá las reglas a mano.</p>
+                <button className="ob-primary" type="button" onClick={() => window.location.reload()}>Recargar página</button>
+                <button className="ob-text-btn ob-manual" type="button" onClick={() => setEditing(true)}><SlidersHorizontal size={15} /> Editar a mano</button>
+              </> : <div className="ob-loading" role="status"><Loader2 className="spin" size={18} /> Abriendo el chat de Nido…</div>}
+            </section>
+          ) : (
+            <section className="ob-paper ob-suggested" aria-labelledby="ob-suggested-title">
+              <div className="ob-sheet-title"><FileText size={27} aria-hidden="true" /><h2 id="ob-suggested-title">Acuerdo sugerido</h2></div>
+              <p className="ob-note">Así se repartirían los gastos del hogar.</p>
+              <AgreementTerms state={state} />
+              {error && <p className="ob-error" role="alert">{error}</p>}
+              <button type="button" className="ob-primary" disabled={busy} onClick={() => void useSuggested()}>
+                {busy ? <>Preparando acuerdo <Loader2 className="spin" size={17} /></> : <>Usar el acuerdo sugerido <ArrowRight size={17} /></>}
               </button>
-              <button type="button" className="btn-ghost" onClick={() => setEditing(true)}>
-                <Sliders size={14} /> Editar a mano
-              </button>
-            </div>
-
-            {state.draft ? (
-              <>
-                <div className="belo-overline" style={{ textAlign: "center" }}>PASO 2 · FIRMEN LOS DOS</div>
-                <DraftCard state={state} onUpdated={onUpdated} variant="onboarding" />
-              </>
-            ) : (
-              <div style={{ textAlign: "center", fontSize: 12, color: "var(--belo-text-muted)" }}>
-                Cuando haya una propuesta, aparece acá para que la firmen los dos. Hasta entonces Nido no paga nada.
+              <div className="ob-alternatives">
+                <button type="button" className="ob-text-btn" disabled={busy} onClick={() => void openCustom()}><MessageSquareText size={16} /> Escribir mis reglas</button>
+                <button type="button" className="ob-text-btn" disabled={busy} onClick={() => setEditing(true)}><SlidersHorizontal size={15} /> Editar a mano</button>
               </div>
-            )}
+            </section>
+          )}
+        </div>
+      </div>
+      <footer className="ob-foot">
+        <div className="ob-accounts">
+          <span className="ob-avatars" aria-hidden="true">{MEMBERS.map((id) => <i key={id}>{state.mandate.members[id].displayName.charAt(0)}</i>)}</span>
+          <div><strong>{demoAccounts ? "Dos cuentas de prueba" : "Cuentas del hogar"}</strong>
+            <p>{MEMBERS.map((id) => (
+              <span key={id}>${state.mandate.members[id].belotag}{!demoAccounts && ` · ${state.beloMode[id] === "demo" ? "demo" : state.oauthStatus?.connected ? "real conectada" : "real sin conectar"}`}</span>
+            ))}</p>
           </div>
-        </>
-      )}
-
-      {editing && state && (
-        <AgreementEditor state={state} proposer="deyvi" onClose={() => setEditing(false)} onUpdated={onUpdated} />
-      )}
-    </div>
+        </div>
+        <div className="ob-privacy"><LockKeyhole size={15} /> Cada saldo personal es privado.</div>
+      </footer>
+      {editing && <AgreementEditor state={state} proposer="deyvi" onClose={() => setEditing(false)} onUpdated={onUpdated} />}
+    </main>
   );
 }

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { CheckCircle2, Plus, Trash2, Undo2, X } from "lucide-react";
 import { nidoApi } from "../api";
 import type { DashboardState, MandateChanges, MemberId, RecipientInput } from "../types";
@@ -38,6 +38,17 @@ const norm = (a: string) => a.trim().replace(/^[$@]/, "").toLowerCase();
 export function AgreementEditor({ state, proposer, onClose, onUpdated }: Props) {
   const { mandate, draft } = state;
   const base = draft?.changes ?? {};
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const modal = dialog.current;
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    modal?.showModal();
+    return () => {
+      modal?.close();
+      document.body.style.overflow = previous;
+    };
+  }, []);
 
   const [share, setShare] = useState(base.deyviSharePercent ?? mandate.members.deyvi.sharePercent);
   const [budget, setBudget] = useState(base.householdBudgetUsd ?? mandate.householdBudgetUsd);
@@ -88,9 +99,11 @@ export function AgreementEditor({ state, proposer, onClose, onUpdated }: Props) 
       return { error: `El ${addressType} tiene que tener 22 dígitos.` };
     }
     const existing = mandate.whitelist.find((w) => norm(w.address) === norm(addr));
-    if (existing && !toRemove.has(existing.id)) return { error: `Ya está autorizado como "${existing.label}".` };
+    if (existing) return { error: toRemove.has(existing.id) ? `Para conservar "${existing.label}", elegí Deshacer en la lista.` : `Ya está autorizado como "${existing.label}".` };
+    if (toAdd.some(r => norm(r.address) === norm(addr))) return { error: "Ese destino ya está en la propuesta." };
+    if (addressType === "EMAIL" && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(addr)) return { error: "Revisá el email del destino." };
     const max = Number(limit);
-    if (limit && !(max > 0)) return { error: "El límite tiene que ser un número mayor a 0." };
+    if (limit && !(Number.isSafeInteger(max) && max >= 1)) return { error: "Ingresá un límite en dólares enteros, de al menos 1 USD." };
     return {
       recipient: { label: label.trim() || addr, address: addr, addressType, category: "hogar", ...(max > 0 ? { maxPerOpUsd: Math.round(max) } : {}) },
     };
@@ -118,14 +131,13 @@ export function AgreementEditor({ state, proposer, onClose, onUpdated }: Props) 
   const submit = async () => {
     // Si quedó un destino escrito sin agregar, no se pierde: entra en la propuesta (o se avisa el error).
     let finalChanges = changes;
-    if (adding && address.trim()) {
+    if (adding && (address.trim() || label.trim() || limit.trim())) {
       const { recipient, error } = buildPending();
       if (!recipient) {
         setAddError(error ?? null);
         return;
       }
       const add = [...toAdd.filter((r) => norm(r.address) !== norm(recipient.address)), recipient];
-      setToAdd(add);
       finalChanges = { ...changes, addRecipients: add };
     }
     setSaving(true);
@@ -133,34 +145,34 @@ export function AgreementEditor({ state, proposer, onClose, onUpdated }: Props) 
     try {
       const r = await nidoApi.propose(proposer, finalChanges, false);
       if (r.state) onUpdated(r.state);
-      if (r.ok === false) {
+      if (!r.ok || !r.state) {
         setErrors(r.errors ?? [r.reason ?? "No se pudo crear la propuesta."]);
         return;
       }
       onClose();
+    } catch {
+      setErrors(["No pudimos guardar la propuesta. Revisá la conexión y volvé a intentarlo."]);
     } finally {
       setSaving(false);
     }
   };
 
   const numberInput = (id: string, value: number, set: (n: number) => void) => (
-    <input id={id} className="chat-input field" type="number" min={1} value={value} onChange={(e) => set(Number(e.target.value))} />
+    <input id={id} className="chat-input field" type="number" min={1} value={value || ""} onChange={(e) => set(Number(e.target.value))} />
   );
 
   return (
-    <div className="modal-backdrop" onClick={onClose}>
-      <div className="belo-card card-pad modal-card" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label="Editar acuerdo">
+    <dialog ref={dialog} className="belo-card card-pad modal-card" aria-labelledby="agreement-title" onCancel={e => { e.preventDefault(); if (!saving) onClose(); }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
           <div>
-            <div className="belo-overline" style={{ color: "var(--belo-mint)" }}>EDITAR A MANO</div>
-            <div style={{ fontSize: 18, fontWeight: 700, marginTop: 2 }}>Acuerdo del hogar</div>
+            <h2 id="agreement-title">Acuerdo del hogar</h2>
           </div>
-          <button type="button" className="btn-ghost" onClick={onClose} style={{ padding: "6px 8px" }} aria-label="Cerrar">
+          <button type="button" className="btn-ghost editor-close" onClick={onClose} disabled={saving} aria-label="Cerrar">
             <X size={16} />
           </button>
         </div>
         <p style={{ fontSize: 12, color: "var(--belo-text-secondary)", margin: "0 0 14px" }}>
-          Nada cambia hasta que firmen los dos. Esto arma una propuesta para la tarjeta del acuerdo.
+          Revisá el reparto, los límites y los destinos. La propuesta entra en vigor cuando firman los dos.
         </p>
 
         <div className="belo-overline" style={{ marginBottom: 6 }}>REPARTO Y PRESUPUESTO</div>
@@ -202,7 +214,7 @@ export function AgreementEditor({ state, proposer, onClose, onUpdated }: Props) 
           </div>
           <div style={{ gridColumn: "1 / -1" }}>
             <label className="field-label" htmlFor="ag-belotag">
-              $belotag de {m.deyvi.displayName} ({state.beloMode.deyvi === "real" ? "cuenta real conectada" : "cuenta demo"})
+              $belotag de {m.deyvi.displayName} ({state.beloMode.deyvi === "real" ? "cuenta real" : "cuenta demo"})
             </label>
             <input id="ag-belotag" className="chat-input field" value={deyviTag} onChange={(e) => setDeyviTag(e.target.value)} />
           </div>
@@ -328,7 +340,7 @@ export function AgreementEditor({ state, proposer, onClose, onUpdated }: Props) 
                 />
               </div>
             </div>
-            {addError && <div className="dest-error">{addError}</div>}
+            {addError && <div className="dest-error" role="alert">{addError}</div>}
             <div className="dest-form-actions">
               <button
                 type="button"
@@ -351,20 +363,19 @@ export function AgreementEditor({ state, proposer, onClose, onUpdated }: Props) 
         <div style={{ height: 14 }} />
 
         {errors.length > 0 && (
-          <div className="badge badge-block" style={{ display: "block", padding: "8px 10px", marginBottom: 10, whiteSpace: "normal" }}>
+          <div role="alert" className="badge badge-block" style={{ display: "block", padding: "8px 10px", marginBottom: 10, whiteSpace: "normal" }}>
             {errors.join(" ")}
           </div>
         )}
 
         <div style={{ display: "flex", gap: 8 }}>
-          <button type="button" className="btn-ghost" onClick={onClose}>
+          <button type="button" className="btn-ghost" disabled={saving} onClick={onClose}>
             Cancelar
           </button>
           <button type="button" className="belo-btn-primary" style={{ flex: 1 }} disabled={saving} onClick={() => void submit()}>
             {saving ? "Armando propuesta…" : Object.keys(changes).length ? "Proponer cambios para firmar" : "Proponer el acuerdo tal como está"}
           </button>
         </div>
-      </div>
-    </div>
+    </dialog>
   );
 }

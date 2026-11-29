@@ -43,12 +43,13 @@ export function findWhitelistedRecipient(mandate: Mandate, destination: string):
   return mandate.whitelist.find((w) => normalizeAddress(w.address) === norm);
 }
 
-export function isMemberDestination(mandate: Mandate, destination: string): boolean {
+export function memberAtBelotag(mandate: Mandate, destination: string): MemberId | undefined {
   const norm = normalizeAddress(destination);
-  return (
-    norm === normalizeAddress(mandate.members.deyvi.belotag) ||
-    norm === normalizeAddress(mandate.members.daniela.belotag)
-  );
+  return (["deyvi", "daniela"] as const).find(id => normalizeAddress(mandate.members[id].belotag) === norm);
+}
+
+export function isMemberDestination(mandate: Mandate, destination: string): boolean {
+  return memberAtBelotag(mandate, destination) !== undefined;
 }
 
 export function isWhitelistedDestination(mandate: Mandate, destination: string): boolean {
@@ -64,14 +65,17 @@ export function memberBudgetUsd(householdBudgetUsd: number, sharePercent: number
 /** Gasto confirmado del integrante dentro del ciclo mensual vigente del hogar. */
 export function getMemberCycleSpentUsd(mandate: Mandate, expenses: ExpenseRecord[], member: MemberId): number {
   const since = Date.parse(mandate.cycleStartedAt);
-  const sum = expenses
-    .filter(
-      (e) =>
-        e.payer === member &&
-        e.state === "CONFIRMADO" &&
-        (!Number.isFinite(since) || Date.parse(e.createdAt) >= since),
-    )
-    .reduce((acc, e) => acc + e.usdEquivalent, 0);
+  let sum = 0;
+  for (const e of expenses) {
+    if (e.state !== "CONFIRMADO" || Date.parse(e.createdAt) < since) continue;
+    // Los registros antiguos guardaban solo el belotag. Los nuevos conservan al beneficiario
+    // original aunque cambie su identificador en un acuerdo posterior.
+    const to = e.settlementTo === undefined && e.addressType === "BELOTAG"
+      ? memberAtBelotag(mandate, e.destination)
+      : e.settlementTo;
+    if (e.payer === member) sum += e.usdEquivalent;
+    if (to === member) sum -= e.usdEquivalent;
+  }
   return Math.round(sum * 100) / 100;
 }
 

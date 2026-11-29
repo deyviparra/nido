@@ -64,12 +64,15 @@ export interface DraftView {
 }
 
 export interface ExpenseView {
+  demoScenario?: "groceries" | "furniture";
+  routingExplanation?: string;
   id: string;
   createdAt: string;
   concept: string;
   category: string;
   recipientLabel: string;
   destination: string;
+  addressType: string;
   amount: string;
   currency: string;
   usdEquivalent: number;
