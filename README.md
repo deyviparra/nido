@@ -73,7 +73,7 @@ Para la opción A no hace falta cambiar nada: por defecto `BELO_USE_REAL_MCP=fal
 |---|---|
 | `OPENAI_API_KEY` | Credencial del modelo. Puedes ponerla aquí, exportarla en la terminal o usar `/login` (paso 3). |
 | `BELO_USE_REAL_MCP` | `true` conecta la cuenta del integrante 1 a **belo real**. Con cualquier otro valor, las dos cuentas usan el simulador y la interfaz las marca como "cuenta demo". |
-| `NIDO_DEYVI_BELOTAG` | El `$belotag` (sin `$`) de la cuenta que conectas por OAuth. En la demo, el integrante 1 se llama "Deyvi"; con tu cuenta, pon aquí tu belotag. |
+| `NIDO_BELOTAG` | Tu `$belotag` (sin `$`): el de la cuenta que conectas por OAuth. En la interfaz aparece como el integrante 1 del hogar. |
 | `NIDO_DEMO_REAL_DESTINATION` | Un `$belotag` real **distinto al tuyo** que reciba el pago de prueba. Se carga como destino autorizado con un límite de 5 USD por pago. |
 | `BELO_PARTNER_MCP_URL` | URL del simulador (por defecto `http://localhost:3101/mcp`). |
 | `NIDO_DEMO_MODE` | `false` oculta los botones de "Modo demo". |
@@ -104,7 +104,7 @@ Abre **http://localhost:5173**. Verás el onboarding: toca el ejemplo de reglas 
 
 ### 4. (Opción B) Conectar tu cuenta real de belo
 
-1. En `agent/.env`: `BELO_USE_REAL_MCP=true`, tu belotag en `NIDO_DEYVI_BELOTAG` y el belotag de destino en `NIDO_DEMO_REAL_DESTINATION`.
+1. En `agent/.env`: `BELO_USE_REAL_MCP=true`, tu belotag en `NIDO_BELOTAG` y el belotag de destino en `NIDO_DEMO_REAL_DESTINATION`.
 2. Conecta la cuenta por OAuth (Dynamic Client Registration + PKCE, sin configurar nada a mano):
 
    ```bash

@@ -55,7 +55,7 @@ export function createInitialMandate(phase: MonthPhase = "end"): Mandate {
       deyvi: {
         id: "deyvi",
         displayName: "Deyvi",
-        belotag: process.env.NIDO_DEYVI_BELOTAG?.trim().replace(/^[$@]/, "") || "deyvipr",
+        belotag: (process.env.NIDO_BELOTAG ?? process.env.NIDO_DEYVI_BELOTAG)?.trim().replace(/^[$@]/, "") || "deyvipr",
         sharePercent: 60,
         monthlyBudgetUsd: memberBudgetUsd(householdBudgetUsd, 60),
         allowedDebitCurrencies: ["USDC", "USDT", "ARGt"],
